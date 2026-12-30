@@ -11,10 +11,14 @@ import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.security.spec.InvalidKeySpecException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Pattern;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 /**
  * 工具类
@@ -585,6 +589,68 @@ public class Tools {
         // 计算md5函数
         md.update(msg.getBytes());
         return new BigInteger(1, md.digest()).toString(16);
+    }
+
+    private static final String PASSWORD_HASH_PREFIX = "p1$";
+    private static final int PBKDF2_ITERATIONS = 10000;
+    private static final int PBKDF2_SALT_BYTES = 9;
+    private static final int PBKDF2_HASH_BITS = 192;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    /**
+     * 使用随机盐与 PBKDF2WithHmacSHA256 派生密码存储哈希，格式为 p1$&lt;12B64盐&gt;$&lt;32B64哈希&gt;（固定48字符，适配 varchar(50)）。
+     */
+    public static String hashPassword(String clientPwd) {
+        if (clientPwd == null || clientPwd.isEmpty()) {
+            throw new IllegalArgumentException("Password must not be null or empty");
+        }
+        byte[] salt = new byte[PBKDF2_SALT_BYTES];
+        SECURE_RANDOM.nextBytes(salt);
+        byte[] hash = pbkdf2(clientPwd.toCharArray(), salt, PBKDF2_ITERATIONS, PBKDF2_HASH_BITS);
+        String saltB64 = Base64.getEncoder().encodeToString(salt);
+        String hashB64 = Base64.getEncoder().encodeToString(hash);
+        return PASSWORD_HASH_PREFIX + saltB64 + "$" + hashB64;
+    }
+
+    /**
+     * 校验客户端传入密码与库中存储哈希是否匹配（兼容 p1$ PBKDF2 哈希与历史 MD5 十六进制串）。
+     */
+    public static boolean verifyPassword(String clientPwd, String storedHash) {
+        if (clientPwd == null || clientPwd.isEmpty() || storedHash == null || storedHash.isEmpty()) {
+            return false;
+        }
+        if (storedHash.startsWith(PASSWORD_HASH_PREFIX)) {
+            String[] parts = storedHash.split("\\$", -1);
+            if (parts.length != 3 || !"p1".equals(parts[0])) {
+                return false;
+            }
+            byte[] salt;
+            byte[] expectedHash;
+            try {
+                salt = Base64.getDecoder().decode(parts[1]);
+                expectedHash = Base64.getDecoder().decode(parts[2]);
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+            if (salt.length == 0 || expectedHash.length == 0) {
+                return false;
+            }
+            byte[] actualHash = pbkdf2(clientPwd.toCharArray(), salt, PBKDF2_ITERATIONS, expectedHash.length * 8);
+            return MessageDigest.isEqual(actualHash, expectedHash);
+        }
+        return clientPwd.equalsIgnoreCase(storedHash);
+    }
+
+    private static byte[] pbkdf2(char[] password, byte[] salt, int iterations, int keyLengthBits) {
+        PBEKeySpec spec = new PBEKeySpec(password, salt, iterations, keyLengthBits);
+        try {
+            SecretKeyFactory skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            return skf.generateSecret(spec).getEncoded();
+        } catch (NoSuchAlgorithmException | InvalidKeySpecException e) {
+            throw new IllegalStateException("PBKDF2WithHmacSHA256 is unavailable", e);
+        } finally {
+            spec.clearPassword();
+        }
     }
 
     /**

@@ -160,9 +160,11 @@ public class FunctionController extends BaseController {
                 }
             }
             //当前用户所拥有的功能列表，格式如：[1][2][5]
-            List<UserBusiness> funList = userBusinessService.getBasicData(roleId.toString(), "RoleFunctions");
-            if(funList!=null && funList.size()>0){
-                fc = funList.get(0).getValue();
+            if (roleId > 0L) {
+                List<UserBusiness> funList = userBusinessService.getBasicData(roleId.toString(), "RoleFunctions");
+                if(funList!=null && funList.size()>0){
+                    fc = funList.get(0).getValue();
+                }
             }
             //获取系统配置信息-是否开启多级审核
             String approvalFlag = "0";

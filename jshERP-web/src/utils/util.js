@@ -99,6 +99,24 @@ export function generateIndexRouter(data) {
 
 // 生成嵌套路由（子路由）
 
+function resolveSafeUrlPlaceholder(expr) {
+  const key = (expr || '').trim()
+  if (key === 'window.SYS_URL' || key === 'SYS_URL') {
+    return window.SYS_URL || ''
+  }
+  if (key === 'window.SYS_TITLE' || key === 'SYS_TITLE') {
+    return window.SYS_TITLE || ''
+  }
+  const configMatch =
+    key.match(/^(?:window\.)?_CONFIG\[['"]([a-zA-Z0-9_]+)['"]\]$/) ||
+    key.match(/^(?:window\.)?_CONFIG\.([a-zA-Z0-9_]+)$/)
+  if (configMatch && window._CONFIG && Object.prototype.hasOwnProperty.call(window._CONFIG, configMatch[1])) {
+    const val = window._CONFIG[configMatch[1]]
+    return typeof val === 'string' || typeof val === 'number' ? String(val) : ''
+  }
+  return ''
+}
+
 function generateChildRouters (data) {
   const routers = [];
   for (let item of data) {
@@ -109,8 +127,7 @@ function generateChildRouters (data) {
     } else {
       componentPath = () => import('@/views'+item.component);
     }
-    // eslint-disable-next-line
-    let URL = (item.url|| '').replace(/{{([^}}]+)?}}/g, (s1, s2) => eval(s2)) // URL支持{{ window.xxx }}占位符变量
+    let URL = (item.url || '').replace(/{{([^}}]+)?}}/g, (s1, s2) => resolveSafeUrlPlaceholder(s2)) // URL支持安全白名单占位符变量
     if (isURL(URL)) {
       item.url = URL;
     }
@@ -260,58 +277,9 @@ export function cssExpand(css, id) {
 }
 
 
-/** 用于js增强事件，运行JS代码，可以传参 */
-// options 所需参数：
-//    参数名         类型            说明
-//    vm             VueComponent    vue实例
-//    event          Object          event对象
-//    jsCode         String          待执行的js代码
-//    errorMessage   String          执行出错后的提示（控制台）
+/** 用于js增强事件（已禁用动态脚本执行以保障安全） */
 export function jsExpand(options = {}) {
-
-  // 绑定到window上的keyName
-  let windowKeyName = 'J_CLICK_EVENT_OPTIONS'
-  if (typeof window[windowKeyName] != 'object') {
-    window[windowKeyName] = {}
-  }
-
-  // 随机生成JS增强的执行id，防止冲突
-  let id = randomString(16, 'qwertyuioplkjhgfdsazxcvbnm'.toUpperCase())
-  // 封装按钮点击事件
-  let code = `
-    (function (o_${id}) {
-      try {
-        (function (globalEvent, vm) {
-          ${options.jsCode}
-        })(o_${id}.event, o_${id}.vm)
-      } catch (e) {
-        o_${id}.error(e)
-      }
-      o_${id}.done()
-    })(window['${windowKeyName}']['EVENT_${id}'])
-  `
-  // 创建script标签
-  const script = document.createElement('script')
-  // 将需要传递的参数挂载到window对象上
-  window[windowKeyName]['EVENT_' + id] = {
-    vm: options.vm,
-    event: options.event,
-    // 当执行完成时，无论如何都会调用的回调事件
-    done() {
-      // 执行完后删除新增的 script 标签不会撤销执行结果（已产生的结果不会被撤销）
-      script.outerHTML = ''
-      delete window[windowKeyName]['EVENT_' + id]
-    },
-    // 当js运行出错的时候调用的事件
-    error(e) {
-      console.group(`${options.errorMessage || '用户自定义JS增强代码运行出错'}（${new Date()}）`)
-      console.error(e)
-      console.groupEnd()
-    }
-  }
-  // 将事件挂载到document中
-  script.innerHTML = code
-  document.body.appendChild(script)
+  console.warn('jsExpand is disabled for security reasons.')
 }
 
 /**

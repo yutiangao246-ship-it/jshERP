@@ -1,8 +1,5 @@
 package com.jsh.erp.utils;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONArray;
-import com.alibaba.fastjson.JSONObject;
 import org.springframework.util.Assert;
 
 import java.util.List;
@@ -91,52 +88,6 @@ public class QueryUtils {
     }
 
     public static String filter(Map<String, String> map) {
-        if (map.containsKey(Constants.FILTER)) {
-            JSONArray array = JSON.parseArray(map.get(Constants.FILTER));
-            if (array.isEmpty()) {
-                return null;
-            } else {
-                boolean first = true;
-                StringBuilder builder = new StringBuilder();
-                for (int idx = 0; idx < array.size(); ++idx) {
-                    JSONObject object = array.getJSONObject(idx);
-                    if (object.get("value") instanceof JSONArray) {
-
-                        JSONArray value = object.getJSONArray("value");
-
-                        if (!value.isEmpty()) {
-                            if (!first) {
-                                builder.append(" AND ");
-                            } else {
-                                first = false;
-                            }
-
-                            String key = object.getString("name");
-
-                            builder.append("(");
-
-                            builder.append("`").append(key).append("`");
-
-                            builder.append(" IN ");
-
-                            builder.append("(");
-
-                            for (int vidx = 0; vidx < value.size(); ++vidx) {
-                                if (vidx != 0) {
-                                    builder.append(",");
-                                }
-                                builder.append(value.getString(vidx));
-                            }
-                            builder.append(")");
-
-                            builder.append(")");
-                        }
-                    }
-                }
-                return builder.toString();
-            }
-        } else {
-            return null;
-        }
+        throw new UnsupportedOperationException("Raw SQL filter is disabled for security");
     }
 }

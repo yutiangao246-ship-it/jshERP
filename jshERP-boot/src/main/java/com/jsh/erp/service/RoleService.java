@@ -8,6 +8,7 @@ import com.jsh.erp.datasource.entities.RoleExample;
 import com.jsh.erp.datasource.entities.User;
 import com.jsh.erp.datasource.mappers.RoleMapper;
 import com.jsh.erp.datasource.mappers.RoleMapperEx;
+import com.jsh.erp.exception.BusinessRunTimeException;
 import com.jsh.erp.exception.JshException;
 import com.jsh.erp.utils.PageUtils;
 import com.jsh.erp.utils.StringUtil;
@@ -15,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -24,6 +26,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class RoleService {
@@ -40,11 +43,61 @@ public class RoleService {
 
     //超管的专用角色
     private static Long MANAGE_ROLE_ID = 4L;
+    private static Long DEFAULT_TENANT_ROLE_ID = 10L;
+
+    private HttpServletRequest resolveRequest(HttpServletRequest request) {
+        if (request != null) {
+            return request;
+        }
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes) {
+            return ((ServletRequestAttributes) attrs).getRequest();
+        }
+        return null;
+    }
+
+    private Role getRoleForAuthCheck(Long roleId) {
+        if (roleId == null) {
+            return null;
+        }
+        Role role = roleMapperEx.getRoleWithoutTenant(roleId);
+        if (role == null) {
+            role = roleMapper.selectByPrimaryKey(roleId);
+        }
+        return role;
+    }
+
+    private void validateRoleWritable(Long roleId, User currentUser) {
+        if (roleId == null) {
+            throw new BusinessRunTimeException(400, "角色ID不能为空");
+        }
+        if (MANAGE_ROLE_ID.equals(roleId) && !userService.isSuperAdmin(currentUser)) {
+            throw new BusinessRunTimeException(403, "无权限操作");
+        }
+        Role existing = getRoleForAuthCheck(roleId);
+        if (existing == null) {
+            throw new BusinessRunTimeException(403, "无权限操作");
+        }
+        if (!userService.isSuperAdmin(currentUser)) {
+            if (MANAGE_ROLE_ID.equals(existing.getId()) || DEFAULT_TENANT_ROLE_ID.equals(existing.getId())
+                    || existing.getTenantId() == null
+                    || !Objects.equals(existing.getTenantId(), currentUser.getTenantId())) {
+                throw new BusinessRunTimeException(403, "无权限操作");
+            }
+        }
+    }
 
     public Role getRole(long id)throws Exception {
+        User currentUser = userService.requireAdmin(null);
         Role result=null;
         try{
             result=roleMapper.selectByPrimaryKey(id);
+            if (result != null && !userService.isSuperAdmin(currentUser)
+                    && (result.getTenantId() == null || !Objects.equals(result.getTenantId(), currentUser.getTenantId()))) {
+                throw new BusinessRunTimeException(403, "无权限操作");
+            }
+        }catch(BusinessRunTimeException e){
+            throw e;
         }catch(Exception e){
             JshException.readFail(logger, e);
         }
@@ -54,6 +107,9 @@ public class RoleService {
     public List<Role> getRoleListByIds(String ids)throws Exception {
         List<Long> idList = StringUtil.strToLongList(ids);
         List<Role> list = new ArrayList<>();
+        if (idList == null || idList.isEmpty()) {
+            return list;
+        }
         try{
             RoleExample example = new RoleExample();
             example.createCriteria().andIdIn(idList);
@@ -65,8 +121,13 @@ public class RoleService {
     }
 
     public List<Role> allList()throws Exception {
+        User currentUser = userService.requireAdmin(null);
         RoleExample example = new RoleExample();
-        example.createCriteria().andEnabledEqualTo(true).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
+        RoleExample.Criteria criteria = example.createCriteria();
+        criteria.andEnabledEqualTo(true).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
+        if (!userService.isSuperAdmin(currentUser)) {
+            criteria.andTenantIdEqualTo(currentUser.getTenantId());
+        }
         example.setOrderByClause("sort asc, id desc");
         List<Role> list=null;
         try{
@@ -78,15 +139,17 @@ public class RoleService {
     }
 
     public List<Role> tenantRoleList() {
+        User currentUser = userService.resolveCurrentUser(null);
+        if (!userService.isSuperAdmin(currentUser)) {
+            throw new BusinessRunTimeException(403, "无权限操作");
+        }
         List<Role> list=null;
         try{
-            if(BusinessConstants.DEFAULT_MANAGER.equals(userService.getCurrentUser().getLoginName())) {
-                RoleExample example = new RoleExample();
-                example.createCriteria().andEnabledEqualTo(true).andTenantIdIsNull().andIdNotEqualTo(MANAGE_ROLE_ID)
-                        .andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
-                example.setOrderByClause("sort asc, id asc");
-                list=roleMapper.selectByExample(example);
-            }
+            RoleExample example = new RoleExample();
+            example.createCriteria().andEnabledEqualTo(true).andTenantIdIsNull().andIdNotEqualTo(MANAGE_ROLE_ID)
+                    .andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
+            example.setOrderByClause("sort asc, id asc");
+            list=roleMapper.selectByExample(example);
         }catch(Exception e){
             JshException.readFail(logger, e);
         }
@@ -94,6 +157,7 @@ public class RoleService {
     }
 
     public List<RoleEx> select(String name, String description)throws Exception {
+        userService.requireAdmin(null);
         List<RoleEx> list=null;
         try{
             PageUtils.startPage();
@@ -120,13 +184,23 @@ public class RoleService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int insertRole(JSONObject obj, HttpServletRequest request)throws Exception {
+        User currentUser = userService.requireAdmin(request);
         Role role = JSONObject.parseObject(obj.toJSONString(), Role.class);
+        if (role == null) {
+            return 0;
+        }
+        role.setId(null);
+        if (!userService.isSuperAdmin(currentUser)) {
+            role.setTenantId(currentUser.getTenantId());
+        }
         int result=0;
         try{
             role.setEnabled(true);
             result=roleMapper.insertSelective(role);
             logService.insertLog("角色",
-                    new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ADD).append(role.getName()).toString(), request);
+                    new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ADD).append(role.getName()).toString(), resolveRequest(request));
+        }catch(BusinessRunTimeException e){
+            throw e;
         }catch(Exception e){
             JshException.writeFail(logger, e);
         }
@@ -135,12 +209,20 @@ public class RoleService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateRole(JSONObject obj, HttpServletRequest request) throws Exception{
+        User currentUser = userService.requireAdmin(request);
         Role role = JSONObject.parseObject(obj.toJSONString(), Role.class);
+        if (role == null) {
+            return 0;
+        }
+        validateRoleWritable(role.getId(), currentUser);
+        role.setTenantId(null);
         int result=0;
         try{
             result=roleMapper.updateByPrimaryKeySelective(role);
             logService.insertLog("角色",
-                    new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_EDIT).append(role.getName()).toString(), request);
+                    new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_EDIT).append(role.getName()).toString(), resolveRequest(request));
+        }catch(BusinessRunTimeException e){
+            throw e;
         }catch(Exception e){
             JshException.writeFail(logger, e);
         }
@@ -149,15 +231,21 @@ public class RoleService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int deleteRole(Long id, HttpServletRequest request)throws Exception {
-        return batchDeleteRoleByIds(id.toString());
+        userService.requireAdmin(request);
+        if (id == null) {
+            return 0;
+        }
+        return batchDeleteRoleByIds(id.toString(), request);
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int batchDeleteRole(String ids, HttpServletRequest request) throws Exception{
-        return batchDeleteRoleByIds(ids);
+        userService.requireAdmin(request);
+        return batchDeleteRoleByIds(ids, request);
     }
 
     public int checkIsNameExist(Long id, String name) throws Exception{
+        userService.requireAdmin(null);
         RoleExample example = new RoleExample();
         example.createCriteria().andIdNotEqualTo(id).andNameEqualTo(name).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
         List<Role> list =null;
@@ -170,9 +258,16 @@ public class RoleService {
     }
 
     public List<Role> findUserRole()throws Exception{
+        User currentUser = userService.requireAdmin(null);
         RoleExample example = new RoleExample();
         example.setOrderByClause("Id");
-        example.createCriteria().andEnabledEqualTo(true).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
+        RoleExample.Criteria criteria = example.createCriteria();
+        criteria.andEnabledEqualTo(true).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
+        if (!userService.isSuperAdmin(currentUser)) {
+            criteria.andTenantIdEqualTo(currentUser.getTenantId())
+                    .andIdNotEqualTo(MANAGE_ROLE_ID)
+                    .andIdNotEqualTo(DEFAULT_TENANT_ROLE_ID);
+        }
         List<Role> list=null;
         try{
             list=roleMapper.selectByExample(example);
@@ -190,19 +285,33 @@ public class RoleService {
      */
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int batchDeleteRoleByIds(String ids) throws Exception{
+        return batchDeleteRoleByIds(ids, null);
+    }
+
+    private int batchDeleteRoleByIds(String ids, HttpServletRequest request) throws Exception{
+        User currentUser = userService.requireAdmin(request);
+        if (StringUtil.isEmpty(ids)) {
+            return 0;
+        }
+        List<Long> roleIds = StringUtil.strToLongList(ids);
+        if (roleIds != null) {
+            for (Long roleId : roleIds) {
+                validateRoleWritable(roleId, currentUser);
+            }
+        }
         StringBuffer sb = new StringBuffer();
         sb.append(BusinessConstants.LOG_OPERATION_TYPE_DELETE);
         List<Role> list = getRoleListByIds(ids);
         for(Role role: list){
             sb.append("[").append(role.getName()).append("]");
         }
-        logService.insertLog("角色", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
-        User userInfo=userService.getCurrentUser();
+        logService.insertLog("角色", sb.toString(), resolveRequest(request));
         String [] idArray=ids.split(",");
         int result=0;
         try{
-            result=roleMapperEx.batchDeleteRoleByIds(new Date(),userInfo==null?null:userInfo.getId(),idArray);
+            result=roleMapperEx.batchDeleteRoleByIds(new Date(), currentUser.getId(), idArray);
+        }catch(BusinessRunTimeException e){
+            throw e;
         }catch(Exception e){
             JshException.writeFail(logger, e);
         }
@@ -215,10 +324,19 @@ public class RoleService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int batchSetStatus(Boolean status, String ids)throws Exception {
+        User currentUser = userService.requireAdmin(null);
+        if (StringUtil.isEmpty(ids) || status == null) {
+            return 0;
+        }
+        List<Long> roleIds = StringUtil.strToLongList(ids);
+        if (roleIds != null) {
+            for (Long roleId : roleIds) {
+                validateRoleWritable(roleId, currentUser);
+            }
+        }
         logService.insertLog("角色",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ENABLED).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
-        List<Long> roleIds = StringUtil.strToLongList(ids);
+                resolveRequest(null));
         Role role = new Role();
         role.setEnabled(status);
         RoleExample example = new RoleExample();
@@ -226,6 +344,8 @@ public class RoleService {
         int result=0;
         try{
             result = roleMapper.updateByExampleSelective(role, example);
+        }catch(BusinessRunTimeException e){
+            throw e;
         }catch(Exception e){
             JshException.writeFail(logger, e);
         }

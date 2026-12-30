@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.PlatformConfig;
 import com.jsh.erp.datasource.entities.PlatformConfigExample;
+import com.jsh.erp.datasource.entities.User;
 import com.jsh.erp.datasource.mappers.PlatformConfigMapper;
 import com.jsh.erp.datasource.mappers.PlatformConfigMapperEx;
 import com.jsh.erp.exception.JshException;
@@ -20,12 +21,31 @@ import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import javax.mail.*;
 import javax.mail.internet.*;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.Set;
 
 @Service
 public class PlatformConfigService {
     private Logger logger = LoggerFactory.getLogger(PlatformConfigService.class);
+
+    private static final Set<String> PUBLIC_PLATFORM_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "platform_name",
+            "platform_url",
+            "register_flag",
+            "checkcode_flag",
+            "app_version",
+            "pay_fee_url",
+            "bill_print_flag",
+            "bill_print_url",
+            "bill_print_pro_url",
+            "bill_excel_url",
+            "send_workflow_url"
+    )));
 
     @Resource
     private UserService userService;
@@ -152,22 +172,41 @@ public class PlatformConfigService {
     }
 
     public PlatformConfig getInfoByKey(String platformKey)throws Exception {
-        PlatformConfig platformConfig = new PlatformConfig();
-        try{
-            if(platformKey.contains("aliOss") || platformKey.contains("weixin")) {
-                platformConfig = null;
-            } else {
+        if (StringUtil.isEmpty(platformKey)) {
+            return null;
+        }
+        String key = platformKey.trim();
+        try {
+            // 1. 公开/前端业务允许的键优先放行（无需读取当前用户上下文）
+            if (PUBLIC_PLATFORM_KEYS.contains(key)) {
                 PlatformConfigExample example = new PlatformConfigExample();
-                example.createCriteria().andPlatformKeyEqualTo(platformKey);
-                List<PlatformConfig> list=platformConfigMapper.selectByExample(example);
-                if(list!=null && list.size()>0){
-                    platformConfig = list.get(0);
-                }
+                example.createCriteria().andPlatformKeyEqualTo(key);
+                List<PlatformConfig> list = platformConfigMapper.selectByExample(example);
+                return (list != null && !list.isEmpty()) ? list.get(0) : null;
             }
-        }catch(Exception e){
+            // 2. 无条件拦截敏感密钥类键（内部服务请调用 getPlatformConfigByKey）
+            String lowerKey = key.toLowerCase(Locale.ROOT);
+            if (lowerKey.contains("email") || lowerKey.contains("smtp") || lowerKey.contains("auth_code")
+                    || lowerKey.contains("alioss") || lowerKey.contains("weixin")
+                    || lowerKey.contains("secret") || lowerKey.contains("password") || lowerKey.contains("token")) {
+                return null;
+            }
+            // 3. 激活码类键仅限超级管理员读取，其余未知键一律拒绝
+            User currentUser = userService.resolveCurrentUser(null);
+            if ("activation_code".equals(key) || "app_activation_code".equals(key)) {
+                if (!userService.isSuperAdmin(currentUser)) {
+                    return null;
+                }
+                PlatformConfigExample example = new PlatformConfigExample();
+                example.createCriteria().andPlatformKeyEqualTo(key);
+                List<PlatformConfig> list = platformConfigMapper.selectByExample(example);
+                return (list != null && !list.isEmpty()) ? list.get(0) : null;
+            }
+            return null;
+        } catch (Exception e) {
             JshException.readFail(logger, e);
         }
-        return platformConfig;
+        return null;
     }
 
     /**

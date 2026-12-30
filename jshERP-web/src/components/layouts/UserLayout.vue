@@ -170,13 +170,12 @@
       document.body.classList.remove('userLayout')
     },
     created () {
-      this.currentLang = translate.language.getCurrent()
-      let host = window.location.host
-      if(host === 'cloud.gyjerp.com') {
-        this.isShowRight = true
+      if (typeof window.translate !== 'undefined' && window.translate.language && typeof window.translate.language.getCurrent === 'function') {
+        this.currentLang = window.translate.language.getCurrent() || 'chinese_simplified'
       } else {
-        this.isShowRight = false
+        this.currentLang = 'chinese_simplified'
       }
+      this.isShowRight = false
     },
     methods: {
       handleAndroidCancel() {
@@ -198,8 +197,12 @@
         this.isMiniProgramShow = true
       },
       handleChangeLang(value) {
-        translate.changeLanguage(value)
-        this.currentLang = translate.language.getCurrent()
+        if (typeof window.translate !== 'undefined' && typeof window.translate.changeLanguage === 'function') {
+          window.translate.changeLanguage(value)
+          if (window.translate.language && typeof window.translate.language.getCurrent === 'function') {
+            this.currentLang = window.translate.language.getCurrent() || value
+          }
+        }
       }
     }
   }

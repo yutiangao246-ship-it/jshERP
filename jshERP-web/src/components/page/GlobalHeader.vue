@@ -116,16 +116,13 @@
       if (this.mode === 'topmenu') {
         this.buildTopMenuStyle()
       }
-      if(window.location.host === 'cloud.huaxiaerp.vip' || window.location.host === 'cloud.huaxiaerp.com') {
-        this.showJump()
-      }
     },
     created () {
       this.initSystemConfig()
     },
     methods: {
       showJump() {
-        this.$refs.jumpModal.handleShow()
+        // Disabled external redirect modal
       },
       handleScroll() {
         if (this.autoHideHeader) {

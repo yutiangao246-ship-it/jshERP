@@ -14,6 +14,7 @@ import com.jsh.erp.datasource.entities.SystemConfigExample;
 import com.jsh.erp.datasource.entities.User;
 import com.jsh.erp.datasource.mappers.SystemConfigMapper;
 import com.jsh.erp.datasource.mappers.SystemConfigMapperEx;
+import com.jsh.erp.exception.BusinessRunTimeException;
 import com.jsh.erp.exception.JshException;
 import com.jsh.erp.utils.*;
 import org.slf4j.Logger;
@@ -38,12 +39,20 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.*;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class SystemConfigService {
     private Logger logger = LoggerFactory.getLogger(SystemConfigService.class);
+
+    private static final Set<String> ALLOWED_BIZ_PREFIXES = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList("bill", "financial", "material", "invoice")));
 
     @Resource
     private SystemConfigMapper systemConfigMapper;
@@ -334,13 +343,62 @@ public class SystemConfigService {
         return "";
     }
 
-    public String getFileUrlLocal(String imgPath) {
-        return filePath + File.separator + imgPath;
+    public static String validateAndNormalizeRelativePath(String rawPath) {
+        if (rawPath == null || rawPath.trim().isEmpty()) {
+            throw new BusinessRunTimeException(403, "非法文件路径");
+        }
+        String path = rawPath.trim();
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (path.indexOf('\0') >= 0 || lower.contains("%00")
+                || path.contains("\\") || lower.contains("%5c")
+                || path.contains("..") || lower.contains("%2e")
+                || path.startsWith("/")
+                || (path.length() >= 2 && Character.isLetter(path.charAt(0)) && path.charAt(1) == ':')) {
+            throw new BusinessRunTimeException(403, "非法文件路径");
+        }
+        String[] segments = path.split("/", -1);
+        if (segments.length < 2 || !ALLOWED_BIZ_PREFIXES.contains(segments[0])) {
+            throw new BusinessRunTimeException(403, "非法文件路径");
+        }
+        for (String seg : segments) {
+            if (seg.isEmpty() || ".".equals(seg) || "..".equals(seg) || DELETED.equalsIgnoreCase(seg)) {
+                throw new BusinessRunTimeException(403, "非法文件路径");
+            }
+        }
+        return path;
+    }
+
+    private Path resolveAndVerifyLocalPath(String normalizedPath) throws IOException {
+        if (StringUtil.isEmpty(filePath)) {
+            throw new BusinessRunTimeException(500, "文件路径未配置");
+        }
+        Path baseDir = Paths.get(filePath).toAbsolutePath().normalize();
+        Path deletedDir = baseDir.resolve(DELETED).normalize();
+        Path resolved = baseDir.resolve(normalizedPath).normalize();
+        if (!resolved.startsWith(baseDir) || resolved.equals(baseDir)
+                || resolved.startsWith(deletedDir)
+                || Files.isSymbolicLink(resolved)) {
+            throw new BusinessRunTimeException(403, "非法文件路径");
+        }
+        if (Files.exists(baseDir) && Files.exists(resolved)) {
+            Path realBase = baseDir.toRealPath();
+            Path realResolved = resolved.toRealPath();
+            if (!realResolved.startsWith(realBase) || realResolved.equals(realBase)) {
+                throw new BusinessRunTimeException(403, "非法文件路径");
+            }
+        }
+        return resolved;
+    }
+
+    public String getFileUrlLocal(String imgPath) throws Exception {
+        String normalizedPath = validateAndNormalizeRelativePath(imgPath);
+        return resolveAndVerifyLocalPath(normalizedPath).toString();
     }
 
     public String getFileUrlAliOss(String imgPath) throws Exception {
+        String normalizedPath = validateAndNormalizeRelativePath(imgPath);
         String linkUrl = platformConfigService.getPlatformConfigByKey("aliOss_linkUrl").getPlatformValue();
-        return linkUrl + filePath + "/" + imgPath;
+        return linkUrl + filePath + "/" + normalizedPath;
     }
 
     /**
@@ -348,70 +406,89 @@ public class SystemConfigService {
      * @param pathList
      */
     public void deleteFileByPathList(List<String> pathList) throws Exception {
-        if(fileUploadType == 1) {
-            //本地
-            for(String pathStr: pathList) {
-                if(StringUtil.isNotEmpty(pathStr)) {
-                    String[] pathArr = pathStr.split(",");
-                    for (String path : pathArr) {
-                        // 提取文件的路径
-                        String pathDir = getDirByPath(path);
-                        if (StringUtil.isNotEmpty(pathDir)) {
-                            // 源文件路径
-                            Path sourcePath = Paths.get(filePath + File.separator + path);
-                            // 目标文件路径（注意这里是新文件的完整路径，包括文件名）
-                            Path targetPath = Paths.get(filePath + File.separator + DELETED + File.separator + path);
-                            try {
-                                File file = new File(filePath + File.separator + DELETED + File.separator + pathDir);
-                                if (!file.exists()) {
-                                    file.mkdirs();// 创建文件根目录
-                                }
-                                // 复制文件，如果目标文件已存在则替换它
-                                Files.copy(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
-                                // 删除源文件
-                                Files.delete(sourcePath);
-                                logger.info("File copied successfully.");
-                            } catch (NoSuchFileException e) {
-                                logger.error("Source file not found: " + e.getMessage());
-                            } catch (IOException e) {
-                                logger.error("An I/O error occurred: " + e.getMessage());
-                            } catch (SecurityException e) {
-                                logger.error("No permission to copy file: " + e.getMessage());
-                            }
-                        }
+        if (pathList == null || pathList.isEmpty()) {
+            return;
+        }
+        List<String> validPaths = new ArrayList<>();
+        for (String pathStr : pathList) {
+            if (StringUtil.isEmpty(pathStr)) {
+                continue;
+            }
+            String[] pathArr = pathStr.split(",");
+            for (String rawToken : pathArr) {
+                String token = rawToken == null ? "" : rawToken.trim();
+                if (token.isEmpty()) {
+                    continue;
+                }
+                validPaths.add(validateAndNormalizeRelativePath(token));
+            }
+        }
+        if (validPaths.isEmpty()) {
+            return;
+        }
+        if (fileUploadType != null && fileUploadType == 1) {
+            if (StringUtil.isEmpty(filePath)) {
+                throw new BusinessRunTimeException(500, "文件路径未配置");
+            }
+            Path baseDir = Paths.get(filePath).toAbsolutePath().normalize();
+            Path deletedDir = baseDir.resolve(DELETED).normalize();
+            for (String path : validPaths) {
+                Path sourcePath = baseDir.resolve(path).normalize();
+                Path targetPath = deletedDir.resolve(path).normalize();
+                if (!sourcePath.startsWith(baseDir) || sourcePath.equals(baseDir)
+                        || sourcePath.startsWith(deletedDir)
+                        || !targetPath.startsWith(deletedDir) || targetPath.equals(deletedDir)
+                        || Files.isSymbolicLink(sourcePath) || Files.isSymbolicLink(targetPath)) {
+                    throw new BusinessRunTimeException(403, "非法文件路径");
+                }
+                if (Files.exists(baseDir) && Files.exists(sourcePath)) {
+                    Path realBase = baseDir.toRealPath();
+                    Path realSource = sourcePath.toRealPath();
+                    if (!realSource.startsWith(realBase) || realSource.equals(realBase)) {
+                        throw new BusinessRunTimeException(403, "非法文件路径");
                     }
                 }
+                try {
+                    Path targetParent = targetPath.getParent();
+                    if (targetParent != null && !Files.exists(targetParent)) {
+                        Files.createDirectories(targetParent);
+                    }
+                    // 复制文件，如果目标文件已存在则替换它
+                    Files.copy(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                    // 删除源文件
+                    Files.delete(sourcePath);
+                    logger.info("File copied successfully.");
+                } catch (NoSuchFileException e) {
+                    logger.error("Source file not found: " + e.getMessage());
+                } catch (IOException e) {
+                    logger.error("An I/O error occurred: " + e.getMessage());
+                } catch (SecurityException e) {
+                    logger.error("No permission to copy file: " + e.getMessage());
+                }
             }
-        } else if(fileUploadType == 2) {
+        } else if (fileUploadType != null && fileUploadType == 2) {
             //oss
             String endpoint = platformConfigService.getPlatformConfigByKey("aliOss_endpoint").getPlatformValue();
             String accessKeyId = platformConfigService.getPlatformConfigByKey("aliOss_accessKeyId").getPlatformValue();
             String accessKeySecret = platformConfigService.getPlatformConfigByKey("aliOss_accessKeySecret").getPlatformValue();
             String bucketName = platformConfigService.getPlatformConfigByKey("aliOss_bucketName").getPlatformValue();
-            for(String pathStr: pathList) {
-                if(StringUtil.isNotEmpty(pathStr)) {
-                    String[] pathArr = pathStr.split(",");
-                    for (String path : pathArr) {
-                        if(StringUtil.isNotEmpty(path)) {
-                            // 创建OSSClient实例。
-                            OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
-                            try {
-                                String filePathStr = StringUtil.isNotEmpty(filePath) ? filePath.substring(1) : "";
-                                String sourceObjectKey = filePathStr + "/" + path;
-                                String sourceSmallObjectKey = filePathStr + "-small/" + path;
-                                String destinationObjectKey = DELETED + "/list/" + sourceObjectKey;
-                                String destinationSmallObjectKey = DELETED + "/list/" + sourceSmallObjectKey;
-                                this.copySourceToDest(ossClient, bucketName, sourceObjectKey, destinationObjectKey);
-                                this.copySourceToDest(ossClient, bucketName, sourceSmallObjectKey, destinationSmallObjectKey);
-                            } catch (Exception e) {
-                                logger.error(e.getMessage());
-                            } finally {
-                                // 关闭OSSClient。
-                                if (ossClient != null) {
-                                    ossClient.shutdown();
-                                }
-                            }
-                        }
+            String filePathStr = StringUtil.isNotEmpty(filePath) ? (filePath.startsWith("/") ? filePath.substring(1) : filePath) : "";
+            for (String path : validPaths) {
+                // 创建OSSClient实例。
+                OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
+                try {
+                    String sourceObjectKey = filePathStr + "/" + path;
+                    String sourceSmallObjectKey = filePathStr + "-small/" + path;
+                    String destinationObjectKey = DELETED + "/list/" + sourceObjectKey;
+                    String destinationSmallObjectKey = DELETED + "/list/" + sourceSmallObjectKey;
+                    this.copySourceToDest(ossClient, bucketName, sourceObjectKey, destinationObjectKey);
+                    this.copySourceToDest(ossClient, bucketName, sourceSmallObjectKey, destinationSmallObjectKey);
+                } catch (Exception e) {
+                    logger.error(e.getMessage());
+                } finally {
+                    // 关闭OSSClient。
+                    if (ossClient != null) {
+                        ossClient.shutdown();
                     }
                 }
             }

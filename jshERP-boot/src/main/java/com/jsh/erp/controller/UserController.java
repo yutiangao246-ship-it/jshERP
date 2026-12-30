@@ -7,6 +7,7 @@ import com.jsh.erp.base.BaseController;
 import com.jsh.erp.base.TableDataInfo;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
+import com.jsh.erp.datasource.entities.PlatformConfig;
 import com.jsh.erp.datasource.entities.Tenant;
 import com.jsh.erp.datasource.entities.User;
 import com.jsh.erp.datasource.entities.UserEx;
@@ -59,6 +60,9 @@ public class UserController extends BaseController {
     @Resource
     private RedisService redisService;
 
+    @Resource
+    private PlatformConfigService platformConfigService;
+
     private static String SUCCESS = "操作成功";
     private static String ERROR = "操作失败";
 
@@ -66,9 +70,17 @@ public class UserController extends BaseController {
     @ApiOperation(value = "根据id获取信息")
     public String getList(@RequestParam("id") Long id,
                           HttpServletRequest request) throws Exception {
+        User currentUser = userService.resolveCurrentUser(request);
+        if (currentUser == null || (!userService.isTenantAdminOrSuperAdmin(currentUser) && !Objects.equals(currentUser.getId(), id))) {
+            throw new BusinessRunTimeException(403, "无权限操作");
+        }
         User user = userService.getUser(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(user != null) {
+            if (!userService.isSuperAdmin(currentUser) && !Objects.equals(user.getTenantId(), currentUser.getTenantId())) {
+                throw new BusinessRunTimeException(403, "无权限操作");
+            }
+            user.setPassword(null);
             objectMap.put("info", user);
             return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
         } else {
@@ -80,6 +92,7 @@ public class UserController extends BaseController {
     @ApiOperation(value = "获取信息列表")
     public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
                                  HttpServletRequest request)throws Exception {
+        userService.requireAdmin(request);
         String userName = StringUtil.getInfo(search, "userName");
         String loginName = StringUtil.getInfo(search, "loginName");
         List<UserEx> list = userService.select(userName, loginName);
@@ -89,6 +102,7 @@ public class UserController extends BaseController {
     @PostMapping(value = "/add")
     @ApiOperation(value = "新增")
     public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+        userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int insert = userService.insertUser(obj, request);
         return returnStr(objectMap, insert);
@@ -97,6 +111,7 @@ public class UserController extends BaseController {
     @PutMapping(value = "/update")
     @ApiOperation(value = "修改")
     public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+        userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int update = userService.updateUser(obj, request);
         return returnStr(objectMap, update);
@@ -105,6 +120,7 @@ public class UserController extends BaseController {
     @DeleteMapping(value = "/delete")
     @ApiOperation(value = "删除")
     public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+        userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int delete = userService.deleteUser(id, request);
         return returnStr(objectMap, delete);
@@ -113,6 +129,7 @@ public class UserController extends BaseController {
     @DeleteMapping(value = "/deleteBatch")
     @ApiOperation(value = "批量删除")
     public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+        userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int delete = userService.batchDeleteUser(ids, request);
         return returnStr(objectMap, delete);
@@ -122,6 +139,7 @@ public class UserController extends BaseController {
     @ApiOperation(value = "检查名称是否存在")
     public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
                                    HttpServletRequest request)throws Exception {
+        userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int exist = userService.checkIsNameExist(id, name);
         if(exist > 0) {
@@ -134,11 +152,20 @@ public class UserController extends BaseController {
 
     @PostMapping(value = "/login")
     @ApiOperation(value = "登录")
-    public BaseResponseInfo login(@RequestBody UserEx userParam, HttpServletRequest request)throws Exception {
+    public BaseResponseInfo login(@RequestBody UserEx userParam, HttpServletRequest request, HttpServletResponse response)throws Exception {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
+            if (userParam == null || StringUtil.isEmpty(userParam.getLoginName()) || StringUtil.isEmpty(userParam.getPassword())) {
+                res.code = 500;
+                res.data = "用户名或密码不能为空";
+                return res;
+            }
             userService.validateCaptcha(userParam.getCode(), userParam.getUuid());
             Map<String, Object> data = userService.login(userParam.getLoginName().trim(), userParam.getPassword().trim(), request);
+            if (data != null && data.get("token") != null && response != null) {
+                String token = data.get("token").toString();
+                response.addHeader("Set-Cookie", "X-Access-Token=" + token + "; Path=/jshERP-boot; HttpOnly; SameSite=Lax");
+            }
             res.code = 200;
             res.data = data;
         } catch (BusinessRunTimeException e) {
@@ -154,7 +181,7 @@ public class UserController extends BaseController {
     @PostMapping(value = "/weixinLogin")
     @ApiOperation(value = "微信登录")
     public BaseResponseInfo weixinLogin(@RequestBody JSONObject jsonObject,
-                                  HttpServletRequest request)throws Exception {
+                                  HttpServletRequest request, HttpServletResponse response)throws Exception {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             String weixinCode = jsonObject.getString("weixinCode");
@@ -164,7 +191,11 @@ public class UserController extends BaseController {
                 res.data = "微信未绑定";
             } else {
                 logger.info("微信登录:" + user.getLoginName());
-                Map<String, Object> data = userService.login(user.getLoginName().trim(), user.getPassword().trim(), request);
+                Map<String, Object> data = userService.loginByWeixinUser(user, request);
+                if (data != null && data.get("token") != null && response != null) {
+                    String token = data.get("token").toString();
+                    response.addHeader("Set-Cookie", "X-Access-Token=" + token + "; Path=/jshERP-boot; HttpOnly; SameSite=Lax");
+                }
                 res.code = 200;
                 res.data = data;
             }
@@ -219,6 +250,9 @@ public class UserController extends BaseController {
         try {
             redisService.deleteObjectBySession(request,"userId");
             redisService.deleteObjectBySession(request,"clientIp");
+            if (response != null) {
+                response.addHeader("Set-Cookie", "X-Access-Token=; Path=/jshERP-boot; Max-Age=0; HttpOnly; SameSite=Lax");
+            }
         } catch(Exception e){
             logger.error(e.getMessage(), e);
             res.code = 500;
@@ -231,6 +265,7 @@ public class UserController extends BaseController {
     @ApiOperation(value = "重置密码")
     public String resetPwd(@RequestBody JSONObject jsonObject,
                                      HttpServletRequest request) throws Exception {
+        userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         Long id = jsonObject.getLong("id");
         String md5Pwd = jsonObject.getString("password");
@@ -245,18 +280,31 @@ public class UserController extends BaseController {
     @PutMapping(value = "/updatePwd")
     @ApiOperation(value = "更新密码")
     public String updatePwd(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
+        User currentUser = userService.resolveCurrentUser(request);
+        if (currentUser == null) {
+            throw new BusinessRunTimeException(403, "无权限操作");
+        }
+        Long userId = jsonObject.getLong("userId");
+        if (userId == null || (!Objects.equals(currentUser.getId(), userId) && !userService.isSuperAdmin(currentUser))) {
+            throw new BusinessRunTimeException(403, "无权限操作");
+        }
         Integer flag = 0;
         Map<String, Object> objectMap = new HashMap<String, Object>();
         try {
             String info = "";
-            Long userId = jsonObject.getLong("userId");
             String oldpwd = jsonObject.getString("oldpassword");
             String password = jsonObject.getString("password");
             User user = userService.getUser(userId);
+            if (user == null || StringUtil.isEmpty(oldpwd) || StringUtil.isEmpty(password)) {
+                objectMap.put("status", 0);
+                return returnJson(objectMap, ERROR, ErpInfo.ERROR.code);
+            }
             //必须和原始密码一致才可以更新密码
-            if (oldpwd.equalsIgnoreCase(user.getPassword())) {
-                user.setPassword(password);
-                flag = userService.updateUserByObj(user, request); //1-成功
+            if (Tools.verifyPassword(oldpwd.trim(), user.getPassword())) {
+                User updateUser = new User();
+                updateUser.setId(user.getId());
+                updateUser.setPassword(Tools.hashPassword(password.trim()));
+                flag = userService.updateUserByObj(updateUser, request); //1-成功
                 info = "修改成功";
             } else {
                 flag = 2; //原始密码输入错误
@@ -268,6 +316,8 @@ public class UserController extends BaseController {
             } else {
                 return returnJson(objectMap, ERROR, ErpInfo.ERROR.code);
             }
+        } catch (BusinessRunTimeException e) {
+            throw e;
         } catch (Exception e) {
             logger.error(">>>>>>>>>>>>>修改用户ID为 ： " + jsonObject.getLong("userId") + "密码信息失败", e);
             flag = 3;
@@ -315,17 +365,15 @@ public class UserController extends BaseController {
     @ResponseBody
     public Object addUser(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception{
         JSONObject result = ExceptionConstants.standardSuccess();
-        User userInfo = userService.getCurrentUser();
-        Tenant tenant = tenantService.getTenantByTenantId(userInfo.getTenantId());
+        User userInfo = userService.requireAdmin(request);
+        Tenant tenant = userInfo.getTenantId() != null ? tenantService.getTenantByTenantId(userInfo.getTenantId()) : null;
         Long count = userService.countUser(null,null);
-        if(tenant!=null) {
-            if(count>= tenant.getUserNumLimit()) {
-                throw new BusinessParamCheckingException(ExceptionConstants.USER_OVER_LIMIT_FAILED_CODE,
-                        ExceptionConstants.USER_OVER_LIMIT_FAILED_MSG);
-            } else {
-                UserEx ue= JSONObject.parseObject(obj.toJSONString(), UserEx.class);
-                userService.addUserAndOrgUserRel(ue, request);
-            }
+        if(tenant!=null && tenant.getUserNumLimit()!=null && count!=null && count>= tenant.getUserNumLimit()) {
+            throw new BusinessParamCheckingException(ExceptionConstants.USER_OVER_LIMIT_FAILED_CODE,
+                    ExceptionConstants.USER_OVER_LIMIT_FAILED_MSG);
+        } else {
+            UserEx ue= JSONObject.parseObject(obj.toJSONString(), UserEx.class);
+            userService.addUserAndOrgUserRel(ue, request);
         }
         return result;
     }
@@ -342,6 +390,7 @@ public class UserController extends BaseController {
     @ApiOperation(value = "修改用户")
     @ResponseBody
     public Object updateUser(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception{
+        userService.requireAdmin(request);
         JSONObject result = ExceptionConstants.standardSuccess();
         UserEx ue= JSONObject.parseObject(obj.toJSONString(), UserEx.class);
         userService.updateUserAndOrgUserRel(ue, request);
@@ -358,7 +407,21 @@ public class UserController extends BaseController {
     @ApiOperation(value = "注册用户")
     public Object registerUser(@RequestBody UserEx ue,
                                HttpServletRequest request)throws Exception{
+        if (platformConfigService != null) {
+            PlatformConfig registerConfig = platformConfigService.getPlatformConfigByKey("register_flag");
+            if (registerConfig == null || !"1".equals(registerConfig.getPlatformValue())) {
+                throw new BusinessRunTimeException(403, "暂未开启注册");
+            }
+        }
         JSONObject result = ExceptionConstants.standardSuccess();
+        ue.setId(null);
+        ue.setTenantId(null);
+        ue.setIsystem(BusinessConstants.USER_NOT_SYSTEM);
+        ue.setIsmanager(BusinessConstants.USER_NOT_MANAGER);
+        ue.setStatus(BusinessConstants.USER_STATUS_NORMAL);
+        ue.setUserNumLimit(null);
+        ue.setExpireTime(null);
+        ue.setRoleId(null);
         ue.setUsername(ue.getLoginName());
         userService.validateCaptcha(ue.getCode(), ue.getUuid());
         userService.checkLoginName(ue); //检查登录名
@@ -466,6 +529,7 @@ public class UserController extends BaseController {
     @ApiOperation(value = "获取对应的用户显示")
     public JSONArray getUserWithChecked(@RequestParam("UBType") String type, @RequestParam("UBValue") String oneValue,
                                   HttpServletRequest request) throws Exception{
+        userService.requireAdmin(request);
         JSONArray arr = new JSONArray();
         try {
             //获取权限信息
@@ -497,6 +561,8 @@ public class UserController extends BaseController {
             }
             outer.put("children", dataArray);
             arr.add(outer);
+        } catch (BusinessRunTimeException e) {
+            throw e;
         } catch (Exception e) {
             logger.error(e.getMessage(), e);
         }
@@ -541,6 +607,7 @@ public class UserController extends BaseController {
     @ApiOperation(value = "批量设置状态")
     public String batchSetStatus(@RequestBody JSONObject jsonObject,
                                  HttpServletRequest request)throws Exception {
+        userService.requireAdmin(request);
         Byte status = jsonObject.getByte("status");
         String ids = jsonObject.getString("ids");
         Map<String, Object> objectMap = new HashMap<>();

@@ -231,7 +231,11 @@
       }
     },
     created () {
-      this.currentLang = translate.language.getCurrent()
+      if (typeof window.translate !== 'undefined' && window.translate.language && typeof window.translate.language.getCurrent === 'function') {
+        this.currentLang = window.translate.language.getCurrent() || 'chinese_simplified'
+      } else {
+        this.currentLang = 'chinese_simplified'
+      }
     },
     methods: {
       showDrawer() {
@@ -280,8 +284,12 @@
         this.$store.dispatch('ToggleFixSiderbar', fixed)
       },
       handleChangeLang(value) {
-        translate.changeLanguage(value)
-        this.currentLang = translate.language.getCurrent()
+        if (typeof window.translate !== 'undefined' && typeof window.translate.changeLanguage === 'function') {
+          window.translate.changeLanguage(value)
+          if (window.translate.language && typeof window.translate.language.getCurrent === 'function') {
+            this.currentLang = window.translate.language.getCurrent() || value
+          }
+        }
       }
     },
   }

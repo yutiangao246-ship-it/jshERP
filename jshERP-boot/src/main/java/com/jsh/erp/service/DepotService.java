@@ -116,25 +116,14 @@ public class DepotService {
             //新增仓库时给当前用户自动授权
             Long userId = userService.getUserId(request);
             Long depotId = getIdByName(depot.getName());
-            String ubKey = "[" + depotId + "]";
-            List<UserBusiness> ubList = userBusinessService.getBasicData(userId.toString(), "UserDepot");
-            if(ubList ==null || ubList.size() == 0) {
-                JSONObject ubObj = new JSONObject();
-                ubObj.put("type", "UserDepot");
-                ubObj.put("keyId", userId);
-                ubObj.put("value", ubKey);
-                userBusinessService.insertUserBusiness(ubObj, request);
-            } else {
-                UserBusiness ubInfo = ubList.get(0);
-                JSONObject ubObj = new JSONObject();
-                ubObj.put("id", ubInfo.getId());
-                ubObj.put("type", ubInfo.getType());
-                ubObj.put("keyId", ubInfo.getKeyId());
-                ubObj.put("value", ubInfo.getValue() + ubKey);
-                userBusinessService.updateUserBusiness(ubObj, request);
+            if (userId != null && depotId != null && depotId > 0L) {
+                String ubKey = "[" + depotId + "]";
+                userBusinessService.grantNewResourceToCurrentUserOrTenant("UserDepot", userId, ubKey);
             }
             logService.insertLog("仓库",
                     new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ADD).append(depot.getName()).toString(), request);
+        }catch(BusinessRunTimeException e){
+            throw e;
         }catch(Exception e){
             JshException.writeFail(logger, e);
         }

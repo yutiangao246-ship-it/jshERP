@@ -51,11 +51,11 @@ public class RedisService {
      */
     public Object getObjectFromSessionByKey(HttpServletRequest request, String key){
         Object obj=null;
-        if(request==null){
+        if(request==null || StringUtil.isEmpty(key) || redisTemplate==null){
             return null;
         }
         String token = request.getHeader(ACCESS_TOKEN);
-        if(token!=null) {
+        if(StringUtil.isNotEmpty(token)) {
             //开启redis，用户数据放在redis中，从redis中获取
             if(redisTemplate.opsForHash().hasKey(token,key)){
                 //redis中存在，拿出来使用
@@ -64,6 +64,19 @@ public class RedisService {
             }
         }
         return obj;
+    }
+
+    /**
+     * 根据明确指定的token和key从Redis Hash中读取会话字段（仅限只读静态资源路由显式鉴权使用）
+     * @param token 访问令牌
+     * @param key 字段名
+     * @return 字段值，参数缺失或不存在时返回null
+     */
+    public Object getObjectByTokenAndKey(String token, String key) {
+        if (StringUtil.isEmpty(token) || StringUtil.isEmpty(key) || redisTemplate == null) {
+            return null;
+        }
+        return redisTemplate.opsForHash().get(token, key);
     }
 
     /**

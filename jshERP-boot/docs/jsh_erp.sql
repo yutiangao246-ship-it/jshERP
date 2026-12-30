@@ -995,9 +995,9 @@ CREATE TABLE `jsh_user`  (
 -- ----------------------------
 -- Records of jsh_user
 -- ----------------------------
-INSERT INTO `jsh_user` VALUES (63, '测试用户', 'jsh', 'e10adc3949ba59abbe56e057f20f883e', '0', '主管', NULL, '666666@qq.com', '1123123123132', 1, 1, 0, '', NULL, NULL, 63, '0');
-INSERT INTO `jsh_user` VALUES (120, '管理员', 'admin', 'e10adc3949ba59abbe56e057f20f883e', '0', NULL, NULL, NULL, NULL, 1, 0, 0, NULL, NULL, NULL, 0, '0');
-INSERT INTO `jsh_user` VALUES (131, 'test123', 'test123', 'e10adc3949ba59abbe56e057f20f883e', '0', '总监', NULL, '7777777@qq.com', '', 1, 0, 0, '', NULL, NULL, 63, '0');
+INSERT INTO `jsh_user` VALUES (63, '测试用户', 'jsh', 'p1$kdTWWYD8ot6r$xDlhGZV3n+JlxgswJa1SJ1z+01L/+lBh', '0', '主管', NULL, '666666@qq.com', '1123123123132', 1, 1, 0, '', NULL, NULL, 63, '0');
+INSERT INTO `jsh_user` VALUES (120, '管理员', 'admin', 'p1$63KnNlOD7eHs$KK4j281UHxFHQR3gshaKmEW7yIWe5E5u', '0', NULL, NULL, NULL, NULL, 1, 0, 0, NULL, NULL, NULL, 0, '0');
+INSERT INTO `jsh_user` VALUES (131, 'test123', 'test123', 'p1$hGlXcad1B9vH$xpGctHwnJkHBrGqhmvfFwfhfRGeN+chY', '0', '总监', NULL, '7777777@qq.com', '', 1, 0, 2, '', NULL, NULL, 63, '0');
 
 -- ----------------------------
 -- Table structure for jsh_user_business

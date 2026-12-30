@@ -4,8 +4,13 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.jsh.erp.base.BaseController;
 import com.jsh.erp.base.TableDataInfo;
+import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.SystemConfig;
+import com.jsh.erp.datasource.entities.User;
+import com.jsh.erp.exception.BusinessRunTimeException;
+import com.jsh.erp.service.RedisService;
 import com.jsh.erp.service.SystemConfigService;
+import com.jsh.erp.service.UserService;
 import com.jsh.erp.utils.*;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -20,6 +25,7 @@ import org.springframework.web.servlet.HandlerMapping;
 
 import javax.annotation.Resource;
 import javax.imageio.ImageIO;
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.awt.image.BufferedImage;
@@ -46,6 +52,12 @@ public class SystemConfigController extends BaseController {
 
     @Resource
     private SystemConfigService systemConfigService;
+
+    @Resource
+    private RedisService redisService;
+
+    @Resource
+    private UserService userService;
 
     @Value(value="${file.uploadType}")
     private Long fileUploadType;
@@ -228,30 +240,37 @@ public class SystemConfigController extends BaseController {
     @GetMapping(value = "/static/**")
     @ApiOperation(value = "预览图片&下载文件")
     public void view(HttpServletRequest request, HttpServletResponse response) {
-        // ISO-8859-1 ==> UTF-8 进行编码转换
-        String imgPath = extractPathFromPattern(request);
-        if(StringUtil.isEmpty(imgPath) || imgPath=="null"){
-            return;
-        }
-        // 其余处理略
         InputStream inputStream = null;
         OutputStream outputStream = null;
         try {
-            imgPath = imgPath.replace("..", "");
+            User currentUser = authenticateStaticRequest(request);
+            if (currentUser == null) {
+                response.setStatus(403);
+                return;
+            }
+            String imgPath = extractPathFromPattern(request);
+            if (StringUtil.isEmpty(imgPath) || "null".equals(imgPath)) {
+                response.setStatus(403);
+                return;
+            }
             if (imgPath.endsWith(",")) {
                 imgPath = imgPath.substring(0, imgPath.length() - 1);
             }
+            String normalizedPath = validateStaticPathAndTenant(imgPath, currentUser);
             String fileUrl = "";
-            if(fileUploadType == 1) {
-                fileUrl = systemConfigService.getFileUrlLocal(imgPath);
+            if (fileUploadType != null && fileUploadType == 1) {
+                fileUrl = systemConfigService.getFileUrlLocal(normalizedPath);
                 inputStream = new BufferedInputStream(new FileInputStream(fileUrl));
-            } else if(fileUploadType == 2) {
-                fileUrl = systemConfigService.getFileUrlAliOss(imgPath);
+            } else if (fileUploadType != null && fileUploadType == 2) {
+                fileUrl = systemConfigService.getFileUrlAliOss(normalizedPath);
                 URL url = new URL(fileUrl);
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
                 conn.setConnectTimeout(5 * 1000);
                 inputStream = conn.getInputStream();// 通过输入流获取图片数据
+            } else {
+                response.setStatus(404);
+                return;
             }
             outputStream = response.getOutputStream();
             byte[] buf = new byte[1024];
@@ -260,6 +279,9 @@ public class SystemConfigController extends BaseController {
                 outputStream.write(buf, 0, len);
             }
             response.flushBuffer();
+        } catch (BusinessRunTimeException | IllegalArgumentException | SecurityException e) {
+            logger.warn("拒绝访问静态文件: {}", e.getMessage());
+            response.setStatus(403);
         } catch (IOException e) {
             logger.error("预览文件失败" + e.getMessage());
             response.setStatus(404);
@@ -293,40 +315,58 @@ public class SystemConfigController extends BaseController {
     @GetMapping(value = "/static/mini/**")
     @ApiOperation(value = "预览缩略图&下载文件")
     public void viewMini(HttpServletRequest request, HttpServletResponse response) {
-        // ISO-8859-1 ==> UTF-8 进行编码转换
-        String imgPath = extractPathFromPattern(request);
-        if(StringUtil.isEmpty(imgPath) || imgPath=="null"){
-            return;
-        }
         InputStream inputStream = null;
         OutputStream outputStream = null;
         try {
-            imgPath = imgPath.replace("..", "");
+            User currentUser = authenticateStaticRequest(request);
+            if (currentUser == null) {
+                response.setStatus(403);
+                return;
+            }
+            String imgPath = extractPathFromPattern(request);
+            if (StringUtil.isEmpty(imgPath) || "null".equals(imgPath)) {
+                response.setStatus(403);
+                return;
+            }
             if (imgPath.endsWith(",")) {
                 imgPath = imgPath.substring(0, imgPath.length() - 1);
             }
+            String normalizedPath = validateStaticPathAndTenant(imgPath, currentUser);
             String fileUrl = "";
-            if(fileUploadType == 1) {
-                fileUrl = systemConfigService.getFileUrlLocal(imgPath);
+            if (fileUploadType != null && fileUploadType == 1) {
+                fileUrl = systemConfigService.getFileUrlLocal(normalizedPath);
                 inputStream = new BufferedInputStream(new FileInputStream(fileUrl));
-            } else if(fileUploadType == 2) {
-                fileUrl = systemConfigService.getFileUrlAliOss(imgPath);
+            } else if (fileUploadType != null && fileUploadType == 2) {
+                fileUrl = systemConfigService.getFileUrlAliOss(normalizedPath);
                 URL url = new URL(fileUrl);
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
                 conn.setConnectTimeout(5 * 1000);
                 inputStream = conn.getInputStream();// 通过输入流获取图片数据
+            } else {
+                response.setStatus(404);
+                return;
             }
             int index = fileUrl.lastIndexOf(".");
-            String ext = fileUrl.substring(index + 1);
+            String ext = index > -1 ? fileUrl.substring(index + 1) : "png";
             BufferedImage image = systemConfigService.getImageMini(inputStream, 80);
             outputStream = response.getOutputStream();
             ImageIO.write(image, ext, outputStream);
             response.flushBuffer();
+        } catch (BusinessRunTimeException | IllegalArgumentException | SecurityException e) {
+            logger.warn("拒绝访问静态缩略图: {}", e.getMessage());
+            response.setStatus(403);
         } catch (Exception e) {
             response.setStatus(404);
             logger.error(e.getMessage(), e);
         } finally {
+            if (inputStream != null) {
+                try {
+                    inputStream.close();
+                } catch (IOException e) {
+                    logger.error(e.getMessage(), e);
+                }
+            }
             if (outputStream != null) {
                 try {
                     outputStream.close();
@@ -335,6 +375,60 @@ public class SystemConfigController extends BaseController {
                 }
             }
         }
+    }
+
+    private User authenticateStaticRequest(HttpServletRequest request) throws Exception {
+        if (request == null) {
+            return null;
+        }
+        String token = request.getHeader(RedisService.ACCESS_TOKEN);
+        if (StringUtil.isEmpty(token)) {
+            Cookie[] cookies = request.getCookies();
+            if (cookies != null) {
+                for (Cookie cookie : cookies) {
+                    if (RedisService.ACCESS_TOKEN.equals(cookie.getName()) && StringUtil.isNotEmpty(cookie.getValue())) {
+                        token = cookie.getValue();
+                        break;
+                    }
+                }
+            }
+        }
+        if (StringUtil.isEmpty(token)) {
+            return null;
+        }
+        Object userIdObj = redisService.getObjectByTokenAndKey(token, "userId");
+        if (userIdObj == null) {
+            return null;
+        }
+        long userId;
+        try {
+            userId = Long.parseLong(userIdObj.toString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        User user = userService.getUserByIdDirect(userId);
+        if (user == null) {
+            return null;
+        }
+        if (!Byte.valueOf(BusinessConstants.USER_STATUS_NORMAL).equals(user.getStatus())) {
+            return null;
+        }
+        if (BusinessConstants.DELETE_FLAG_DELETED.equals(user.getDeleteFlag())) {
+            return null;
+        }
+        return user;
+    }
+
+    private String validateStaticPathAndTenant(String imgPath, User currentUser) {
+        String normalizedPath = SystemConfigService.validateAndNormalizeRelativePath(imgPath);
+        if (!userService.isSuperAdmin(currentUser)) {
+            String[] segments = normalizedPath.split("/", -1);
+            if (segments.length < 3 || currentUser.getTenantId() == null
+                    || !String.valueOf(currentUser.getTenantId()).equals(segments[1])) {
+                throw new BusinessRunTimeException(403, "无权限访问该文件");
+            }
+        }
+        return normalizedPath;
     }
 
     /**
@@ -365,6 +459,9 @@ public class SystemConfigController extends BaseController {
     private static String extractPathFromPattern(final HttpServletRequest request) {
         String path = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);
         String bestMatchPattern = (String) request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        if (path == null || bestMatchPattern == null) {
+            return null;
+        }
         return new AntPathMatcher().extractPathWithinPattern(bestMatchPattern, path);
     }
 }

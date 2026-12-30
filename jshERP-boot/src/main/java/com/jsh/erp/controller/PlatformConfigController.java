@@ -225,8 +225,13 @@ public class PlatformConfigController extends BaseController {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             PlatformConfig platformConfig = platformConfigService.getInfoByKey(platformKey);
-            res.code = 200;
-            res.data = platformConfig;
+            if (platformConfig == null) {
+                res.code = 403;
+                res.data = "无权限访问";
+            } else {
+                res.code = 200;
+                res.data = platformConfig;
+            }
         } catch(Exception e){
             logger.error(e.getMessage(), e);
             res.code = 500;

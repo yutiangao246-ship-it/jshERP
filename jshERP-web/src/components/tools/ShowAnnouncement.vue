@@ -16,7 +16,7 @@
       <span style="font-size:18px;">{{record.msgTitle}}</span>
       <span style="font-size:14px; padding-left:30px; color:grey">通知日期：{{record.createTimeStr}}</span>
       <a-divider />
-      <span v-html="record.msgContent" class="article-content"></span>
+      <span class="article-content">{{ record.msgContent }}</span>
     </a-card>
   </j-modal>
 </template>
@@ -125,6 +125,9 @@
       margin-bottom: 1rem;
     }
     .article-content {
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      word-break: break-all;
       p {
         word-wrap: break-word;
         word-break: break-all;

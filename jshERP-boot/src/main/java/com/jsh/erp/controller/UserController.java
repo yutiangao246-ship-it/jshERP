@@ -475,17 +475,19 @@ public class UserController extends BaseController {
      */
     @RequestMapping("/getOrganizationUserTree")
     @Operation(summary = "获取部门用户树")
-    public JSONArray getOrganizationUserTree()throws Exception{
-        JSONArray arr=new JSONArray();
-        List<TreeNodeEx> organizationUserTree= userService.getOrganizationUserTree();
-        if(organizationUserTree!=null&&organizationUserTree.size()>0){
-            for(TreeNodeEx node:organizationUserTree){
-                String str=JSON.toJSONString(node);
-                JSONObject obj=JSON.parseObject(str);
-                arr.add(obj) ;
+    public Mono<JSONArray> getOrganizationUserTree(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            JSONArray arr = new JSONArray();
+            List<TreeNodeEx> organizationUserTree = userService.getOrganizationUserTree();
+            if (organizationUserTree != null && organizationUserTree.size() > 0) {
+                for (TreeNodeEx node : organizationUserTree) {
+                    String str = JSON.toJSONString(node);
+                    JSONObject obj = JSON.parseObject(str);
+                    arr.add(obj);
+                }
             }
-        }
-        return arr;
+            return arr;
+        });
     }
 
     @GetMapping(value = "/getCurrentPriceLimit")

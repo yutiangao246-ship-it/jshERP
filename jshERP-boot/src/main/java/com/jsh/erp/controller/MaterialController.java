@@ -191,7 +191,8 @@ public class MaterialController extends BaseController {
                                @RequestParam("model") String model, @RequestParam("color") String color,
                                @RequestParam("standard") String standard, @RequestParam("mfrs") String mfrs,
                                @RequestParam("otherField1") String otherField1, @RequestParam("otherField2") String otherField2,
-                               @RequestParam("otherField3") String otherField3, @RequestParam("unit") String unit,@RequestParam("unitId") Long unitId,
+                               @RequestParam("otherField3") String otherField3, @RequestParam("unit") String unit,
+                               @RequestParam(value = "unitId", required = false) Long unitId,
                                ServerHttpRequest request) {
         return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<String, Object>();
@@ -940,7 +941,7 @@ public class MaterialController extends BaseController {
     @Operation(summary = "根据仓库和商品查询库存分布情况")
     public Mono<TableDataInfo> getMaterialDepotStock(
             @RequestParam(value = "depotIds",required = false) String depotIds,
-            @RequestParam("materialId") Long mId,
+            @RequestParam(value = "materialId", required = false) Long mId,
             ServerHttpRequest request) {
         return ReactiveExecutor.call(request, () -> {
         List<MaterialDepotStock> list = materialService.getMaterialDepotStock(depotIds, mId, request);

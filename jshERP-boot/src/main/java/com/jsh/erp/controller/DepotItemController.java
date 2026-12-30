@@ -95,13 +95,18 @@ public class DepotItemController {
             @RequestParam(value = "beginTime",required = false) String _beginTimeParam,
             @RequestParam(value = "endTime",required = false) String _endTimeParam,
             @RequestParam(value = "stockPriceFlag",required = false, defaultValue = "false") Boolean stockPriceFlag,
-            @RequestParam("materialId") Long mId,
+            @RequestParam(value = "materialId", required = false) Long mId,
             ServerHttpRequest request) {
         return ReactiveExecutor.call(request, () -> {
             String beginTime = _beginTimeParam;
             String endTime = _endTimeParam;
 
         Map<String, Object> objectMap = new HashMap<>();
+        if (mId == null) {
+            objectMap.put("rows", new ArrayList<Object>());
+            objectMap.put("total", BusinessConstants.DEFAULT_LIST_NULL_NUMBER);
+            return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+        }
         if(StringUtil.isNotEmpty(beginTime)) {
             beginTime = beginTime + BusinessConstants.DAY_FIRST_TIME;
         }
@@ -166,7 +171,7 @@ public class DepotItemController {
             @RequestParam(value = "beginTime",required = false) String beginTime,
             @RequestParam(value = "endTime",required = false) String endTime,
             @RequestParam(value = "stockPriceFlag",required = false, defaultValue = "false") Boolean stockPriceFlag,
-            @RequestParam("materialId") Long mId,
+            @RequestParam(value = "materialId", required = false) Long mId,
             ServerHttpRequest request) {
         return ReactiveExecutor.call(request, () -> {
             try {
@@ -582,7 +587,7 @@ public class DepotItemController {
     @Operation(summary = "根据仓库和商品查询库存分布情况-带时间段参数")
     public Mono<String> getMaterialDepotStockByParam(
             @RequestParam(value = "depotIds",required = false) String depotIds,
-            @RequestParam("materialId") Long mId,
+            @RequestParam(value = "materialId", required = false) Long mId,
             @RequestParam(value = "unitPrice", required = false) BigDecimal unitPrice,
             @RequestParam("beginTime") String _beginTimeParam,
             @RequestParam("endTime") String _endTimeParam,
@@ -1138,8 +1143,8 @@ public class DepotItemController {
     @GetMapping(value = "/getBatchNumberList")
     @Operation(summary = "获取批次商品列表信息")
     public Mono<BaseResponseInfo> getBatchNumberList(@RequestParam("name") String name,
-                                               @RequestParam("depotItemId") Long depotItemId,
-                                               @RequestParam("depotId") Long depotId,
+                                               @RequestParam(value = "depotItemId", required = false) Long depotItemId,
+                                               @RequestParam(value = "depotId", required = false) Long depotId,
                                                @RequestParam("barCode") String barCode,
                                                @RequestParam(value = "batchNumber", required = false) String batchNumber,
                                                ServerHttpRequest request) {

@@ -202,8 +202,8 @@ public class AccountController extends BaseController {
     @Operation(summary = "账户流水信息")
     public Mono<BaseResponseInfo> findAccountInOutList(@RequestParam("currentPage") Integer currentPage,
                                                  @RequestParam("pageSize") Integer pageSize,
-                                                 @RequestParam("accountId") Long accountId,
-                                                 @RequestParam("initialAmount") BigDecimal initialAmount,
+                                                 @RequestParam(value = "accountId", required = false) Long accountId,
+                                                 @RequestParam(value = "initialAmount", required = false) BigDecimal initialAmount,
                                                  @RequestParam(value = "number",required = false) String number,
                                                  @RequestParam(value = "beginTime",required = false) String _beginTimeParam,
                                                  @RequestParam(value = "endTime",required = false) String _endTimeParam,

@@ -139,7 +139,7 @@ public class MaterialCategoryController extends BaseController {
      */
     @GetMapping(value = "/getAllList")
     @Operation(summary = "获取全部商品类别")
-    public Mono<BaseResponseInfo> getAllList(@RequestParam("parentId") Long parentId, ServerHttpRequest request) {
+    public Mono<BaseResponseInfo> getAllList(@RequestParam(value = "parentId", required = false) Long parentId, ServerHttpRequest request) {
         return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
@@ -200,16 +200,18 @@ public class MaterialCategoryController extends BaseController {
      */
     @RequestMapping(value = "/getMaterialCategoryTree")
     @Operation(summary = "获取商品类别树数据")
-    public JSONArray getMaterialCategoryTree(@RequestParam("id") Long id) throws Exception{
-       JSONArray arr=new JSONArray();
-       List<TreeNode> materialCategoryTree = materialCategoryService.getMaterialCategoryTree(id);
-       if(materialCategoryTree!=null&&materialCategoryTree.size()>0){
-           for(TreeNode node:materialCategoryTree){
-               String str=JSON.toJSONString(node);
-               JSONObject obj=JSON.parseObject(str);
-               arr.add(obj) ;
-           }
-       }
-        return arr;
+    public Mono<JSONArray> getMaterialCategoryTree(@RequestParam(value = "id", required = false) Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            JSONArray arr = new JSONArray();
+            List<TreeNode> materialCategoryTree = materialCategoryService.getMaterialCategoryTree(id);
+            if (materialCategoryTree != null && materialCategoryTree.size() > 0) {
+                for (TreeNode node : materialCategoryTree) {
+                    String str = JSON.toJSONString(node);
+                    JSONObject obj = JSON.parseObject(str);
+                    arr.add(obj);
+                }
+            }
+            return arr;
+        });
     }
 }

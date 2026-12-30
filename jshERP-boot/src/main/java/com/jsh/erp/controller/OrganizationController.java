@@ -166,8 +166,8 @@ public class OrganizationController {
      */
     @GetMapping(value = "/getOrganizationTree")
     @Operation(summary = "获取部门树数据")
-    public Mono<JSONArray> getOrganizationTree(@RequestParam("id") Long id) {
-        return ReactiveExecutor.call(() -> {
+    public Mono<JSONArray> getOrganizationTree(@RequestParam(value = "id", required = false) Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
        JSONArray arr=new JSONArray();
        List<TreeNode> organizationTree= organizationService.getOrganizationTree(id);
        if(organizationTree!=null&&organizationTree.size()>0){

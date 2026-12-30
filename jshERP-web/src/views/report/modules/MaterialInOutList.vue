@@ -85,7 +85,7 @@
       return {
         title:"操作",
         visible: false,
-        disableMixinCreated: false,
+        disableMixinCreated: true,
         toFromType: '',
         currentMaterialId: '',
         // 查询条件

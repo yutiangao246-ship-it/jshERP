@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
@@ -17,11 +19,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -101,7 +101,7 @@ public class MsgService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertMsg(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertMsg(JSONObject obj, ServerHttpRequest request)throws Exception {
         Msg msg = JSONObject.parseObject(obj.toJSONString(), Msg.class);
         int result=0;
         try{
@@ -123,7 +123,7 @@ public class MsgService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateMsg(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateMsg(JSONObject obj, ServerHttpRequest request) throws Exception{
         Msg msg = JSONObject.parseObject(obj.toJSONString(), Msg.class);
         int result=0;
         try{
@@ -140,7 +140,7 @@ public class MsgService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteMsg(Long id, HttpServletRequest request)throws Exception {
+    public int deleteMsg(Long id, ServerHttpRequest request)throws Exception {
         int result=0;
         try{
             result=msgMapper.deleteByPrimaryKey(id);
@@ -156,7 +156,7 @@ public class MsgService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteMsg(String ids, HttpServletRequest request) throws Exception{
+    public int batchDeleteMsg(String ids, ServerHttpRequest request) throws Exception{
         List<Long> idList = StringUtil.strToLongList(ids);
         MsgExample example = new MsgExample();
         example.createCriteria().andIdIn(idList);
@@ -199,7 +199,7 @@ public class MsgService {
     public int batchDeleteMsgByIds(String ids) throws Exception{
         logService.insertLog("序列号",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_DELETE).append(ids).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         String [] idArray=ids.split(",");
         int result=0;
         try{

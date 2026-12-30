@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.Tenant;
@@ -21,12 +23,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.List;
 
 @Service
@@ -54,18 +53,18 @@ public class TenantService {
     @Value("${manage.roleId}")
     private Integer manageRoleId;
 
-    private HttpServletRequest resolveRequest(HttpServletRequest request) {
+    private ServerHttpRequest resolveRequest(ServerHttpRequest request) {
         if (request != null) {
             return request;
         }
-        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-        if (attrs instanceof ServletRequestAttributes) {
-            return ((ServletRequestAttributes) attrs).getRequest();
+        ServerHttpRequest current = ReactiveRequestContext.currentRequest();
+        if (current != null) {
+            return current;
         }
         return null;
     }
 
-    private User requireSuperAdmin(HttpServletRequest request) {
+    private User requireSuperAdmin(ServerHttpRequest request) {
         User currentUser = userService.resolveCurrentUser(null);
         if (currentUser == null && request != null) {
             currentUser = userService.resolveCurrentUser(request);
@@ -121,7 +120,7 @@ public class TenantService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertTenant(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertTenant(JSONObject obj, ServerHttpRequest request)throws Exception {
         requireSuperAdmin(request);
         UserEx ue = JSONObject.parseObject(obj.toJSONString(), UserEx.class);
         ue.setUsername(ue.getLoginName());
@@ -131,7 +130,7 @@ public class TenantService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateTenant(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateTenant(JSONObject obj, ServerHttpRequest request)throws Exception {
         requireSuperAdmin(request);
         Tenant tenant = JSONObject.parseObject(obj.toJSONString(), Tenant.class);
         int result=0;
@@ -155,7 +154,7 @@ public class TenantService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteTenant(Long id, HttpServletRequest request)throws Exception {
+    public int deleteTenant(Long id, ServerHttpRequest request)throws Exception {
         requireSuperAdmin(request);
         int result=0;
         try{
@@ -167,7 +166,7 @@ public class TenantService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteTenant(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteTenant(String ids, ServerHttpRequest request)throws Exception {
         requireSuperAdmin(request);
         List<Long> idList = StringUtil.strToLongList(ids);
         TenantExample example = new TenantExample();

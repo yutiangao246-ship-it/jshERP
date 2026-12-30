@@ -14,33 +14,26 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.springframework.mock.web.MockFilterChain;
-import org.springframework.mock.web.MockFilterConfig;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.server.WebFilterChain;
+import reactor.core.publisher.Mono;
 
 import javax.imageio.ImageIO;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.annotation.WebFilter;
-import jakarta.servlet.annotation.WebInitParam;
-import jakarta.servlet.http.Cookie;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class FileAndStaticSecurityTest {
 
@@ -60,7 +53,7 @@ public class FileAndStaticSecurityTest {
     private PlatformConfigService platformConfigService;
     private RedisService redisService;
     private UserService userService;
-    private MockMvc staticMockMvc;
+    private WebTestClient staticClient;
 
     @Before
     public void setUp() throws Exception {
@@ -129,7 +122,7 @@ public class FileAndStaticSecurityTest {
         ReflectionTestUtils.setField(controller, "maxFileSize", 10485760L);
         ReflectionTestUtils.setField(controller, "maxRequestSize", 10485760L);
 
-        staticMockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        staticClient = WebFluxTestSupport.buildClient(controller);
     }
 
     @Test
@@ -180,7 +173,6 @@ public class FileAndStaticSecurityTest {
         try {
             Files.createSymbolicLink(symlinkPath, outsideSecret);
         } catch (UnsupportedOperationException | IOException | SecurityException e) {
-            // Symlink creation requires elevated privileges on some Windows setups; skip symlink assertion if OS denies creation
             return;
         }
         try {
@@ -221,115 +213,113 @@ public class FileAndStaticSecurityTest {
     }
 
     @Test
-    public void staticViewAndViewMiniBlockUnauthTraversalDeletedAndCrossTenant() throws Exception {
-        // Unauthenticated -> 403
-        staticMockMvc.perform(get("/systemConfig/static/bill/63/sample.txt"))
-                .andExpect(status().is(403));
-        staticMockMvc.perform(get("/systemConfig/static/mini/bill/63/sample.png"))
-                .andExpect(status().is(403));
+    public void staticViewAndViewMiniBlockUnauthTraversalDeletedAndCrossTenant() {
+        staticClient.get().uri("/systemConfig/static/bill/63/sample.txt")
+                .exchange().expectStatus().isEqualTo(403);
+        staticClient.get().uri("/systemConfig/static/mini/bill/63/sample.png")
+                .exchange().expectStatus().isEqualTo(403);
 
-        // Traversal, %2e, deleted/, disallowed biz prefix -> 403
-        staticMockMvc.perform(get("/systemConfig/static/bill/63/%2e%2e/outside/secret.txt")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
-                .andExpect(status().is(403));
-        staticMockMvc.perform(get("/systemConfig/static/deleted/bill/63/old.txt")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
-                .andExpect(status().is(403));
-        staticMockMvc.perform(get("/systemConfig/static/other/63/sample.txt")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
-                .andExpect(status().is(403));
-        staticMockMvc.perform(get("/systemConfig/static/mini/deleted/bill/63/sample.png")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
-                .andExpect(status().is(403));
+        staticClient.get().uri(URI.create("/systemConfig/static/bill/63/%252e%252e/outside/secret.txt"))
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isEqualTo(403);
+        staticClient.get().uri("/systemConfig/static/deleted/bill/63/old.txt")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isEqualTo(403);
+        staticClient.get().uri("/systemConfig/static/other/63/sample.txt")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isEqualTo(403);
+        staticClient.get().uri("/systemConfig/static/mini/deleted/bill/63/sample.png")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isEqualTo(403);
 
-        // Cross-tenant read (tenant 63 reading tenant 999) -> 403
-        staticMockMvc.perform(get("/systemConfig/static/bill/999/secret.txt")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
-                .andExpect(status().is(403));
-        staticMockMvc.perform(get("/systemConfig/static/mini/bill/999/sample.png")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
-                .andExpect(status().is(403));
+        staticClient.get().uri("/systemConfig/static/bill/999/secret.txt")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isEqualTo(403);
+        staticClient.get().uri("/systemConfig/static/mini/bill/999/sample.png")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isEqualTo(403);
 
-        // Same-tenant via header -> 200
-        MvcResult headerRes = staticMockMvc.perform(get("/systemConfig/static/bill/63/sample.txt")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
-                .andExpect(status().isOk())
-                .andReturn();
-        assertEquals("TENANT63_DATA", headerRes.getResponse().getContentAsString());
+        byte[] headerBody = staticClient.get().uri("/systemConfig/static/bill/63/sample.txt")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody();
+        assertEquals("TENANT63_DATA", new String(headerBody, StandardCharsets.UTF_8));
 
-        // Same-tenant via HttpOnly cookie -> 200
-        MvcResult cookieRes = staticMockMvc.perform(get("/systemConfig/static/bill/63/sample.txt")
-                .cookie(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)))
-                .andExpect(status().isOk())
-                .andReturn();
-        assertEquals("TENANT63_DATA", cookieRes.getResponse().getContentAsString());
+        byte[] cookieBody = staticClient.get().uri("/systemConfig/static/bill/63/sample.txt")
+                .cookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody();
+        assertEquals("TENANT63_DATA", new String(cookieBody, StandardCharsets.UTF_8));
 
-        // Same-tenant thumbnail via cookie -> 200
-        MvcResult miniRes = staticMockMvc.perform(get("/systemConfig/static/mini/bill/63/sample.png")
-                .cookie(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)))
-                .andExpect(status().isOk())
-                .andReturn();
-        assertTrue(miniRes.getResponse().getContentAsByteArray().length > 0);
+        byte[] miniBody = staticClient.get().uri("/systemConfig/static/mini/bill/63/sample.png")
+                .cookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63)
+                .exchange().expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody();
+        assertTrue(miniBody.length > 0);
 
-        // Super admin can read tenant 63 attachment -> 200
-        MvcResult adminRes = staticMockMvc.perform(get("/systemConfig/static/bill/63/sample.txt")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_ADMIN))
-                .andExpect(status().isOk())
-                .andReturn();
-        assertEquals("TENANT63_DATA", adminRes.getResponse().getContentAsString());
+        byte[] adminBody = staticClient.get().uri("/systemConfig/static/bill/63/sample.txt")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_ADMIN)
+                .exchange().expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody();
+        assertEquals("TENANT63_DATA", new String(adminBody, StandardCharsets.UTF_8));
     }
 
     @Test
-    public void logCostFilterDeniesSensitiveUnauthenticatedRoutesAndAllowsPublicRoutes() throws Exception {
+    public void logCostFilterDeniesSensitiveUnauthenticatedRoutesAndAllowsPublicRoutes() {
         LogCostFilter filter = new LogCostFilter();
         ReflectionTestUtils.setField(filter, "redisService", redisService);
-
-        MockFilterConfig filterConfig = new MockFilterConfig();
-        WebFilter webFilterAnnotation = LogCostFilter.class.getAnnotation(WebFilter.class);
-        assertNotNull(webFilterAnnotation);
-        for (WebInitParam param : webFilterAnnotation.initParams()) {
-            filterConfig.addInitParameter(param.name(), param.value());
-        }
-        filter.init(filterConfig);
 
         String[] deniedPaths = {
                 "/jshERP-boot/doc.html",
                 "/jshERP-boot/v2/api-docs",
-                "/jshERP-boot/webjars/springfox-swagger-ui/swagger-ui.css",
+                "/jshERP-boot/v3/api-docs",
+                "/jshERP-boot/webjars/swagger-ui/index.html",
                 "/jshERP-boot/api/plugin/tenant-statistics/tenantClean",
                 "/jshERP-boot/systemConfig/static/bill/63/sample.txt",
                 "/jshERP-boot/systemConfig/static/mini/bill/63/sample.png",
                 "/jshERP-boot/platformConfig/getPlatform/../user/list",
-                "/jshERP-boot/systemConfig/static/%2e%2e/secret.txt"
+                "/jshERP-boot/systemConfig/static/%2e%2e/secret.txt",
+                "/jshERP-boot/systemConfig/static/bill/63/%252e%252e/secret.txt"
         };
 
         for (String uri : deniedPaths) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", uri);
-            MockHttpServletResponse res = new MockHttpServletResponse();
-            FilterChain chain = mock(FilterChain.class);
-            filter.doFilter(req, res, chain);
-            assertEquals("Expected 500 for unauthenticated " + uri, 500, res.getStatus());
-            assertEquals("loginOut", res.getContentAsString());
-            verify(chain, never()).doFilter(any(), any());
+            MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get(uri).build());
+            AtomicBoolean passed = new AtomicBoolean(false);
+            WebFilterChain chain = ex -> {
+                passed.set(true);
+                return Mono.empty();
+            };
+            filter.filter(exchange, chain).block();
+            assertFalse("Expected filter block for unauthenticated " + uri, passed.get());
+            assertEquals(500, exchange.getResponse().getStatusCode().value());
+            assertEquals("loginOut", exchange.getResponse().getBodyAsString().block());
         }
 
         // Cookie token MUST NOT authenticate state-changing API routes (CSRF protection)
-        MockHttpServletRequest apiCookieReq = new MockHttpServletRequest("POST", "/jshERP-boot/user/resetPwd");
-        apiCookieReq.setCookies(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63));
-        MockHttpServletResponse apiCookieRes = new MockHttpServletResponse();
-        FilterChain apiChain = mock(FilterChain.class);
-        filter.doFilter(apiCookieReq, apiCookieRes, apiChain);
-        assertEquals(500, apiCookieRes.getStatus());
-        assertEquals("loginOut", apiCookieRes.getContentAsString());
-        verify(apiChain, never()).doFilter(any(), any());
+        MockServerWebExchange apiCookieEx = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/jshERP-boot/user/resetPwd")
+                        .cookie(new org.springframework.http.HttpCookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
+                        .build());
+        AtomicBoolean apiPassed = new AtomicBoolean(false);
+        filter.filter(apiCookieEx, ex -> {
+            apiPassed.set(true);
+            return Mono.empty();
+        }).block();
+        assertFalse(apiPassed.get());
+        assertEquals(500, apiCookieEx.getResponse().getStatusCode().value());
+        assertEquals("loginOut", apiCookieEx.getResponse().getBodyAsString().block());
 
         // Cookie token DOES allow read-only GET /systemConfig/static/** when valid in Redis
-        MockHttpServletRequest staticCookieReq = new MockHttpServletRequest("GET", "/jshERP-boot/systemConfig/static/bill/63/sample.txt");
-        staticCookieReq.setCookies(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63));
-        MockHttpServletResponse staticCookieRes = new MockHttpServletResponse();
-        MockFilterChain staticChain = new MockFilterChain();
-        filter.doFilter(staticCookieReq, staticCookieRes, staticChain);
-        assertNotNull("Valid static cookie request should reach FilterChain", staticChain.getRequest());
+        MockServerWebExchange staticCookieEx = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/jshERP-boot/systemConfig/static/bill/63/sample.txt")
+                        .cookie(new org.springframework.http.HttpCookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_63))
+                        .build());
+        AtomicBoolean staticPassed = new AtomicBoolean(false);
+        filter.filter(staticCookieEx, ex -> {
+            staticPassed.set(true);
+            return Mono.empty();
+        }).block();
+        assertTrue("Valid static cookie request should reach WebFilterChain", staticPassed.get());
 
         // Allowed public endpoints
         String[] allowedPublic = {
@@ -337,11 +327,13 @@ public class FileAndStaticSecurityTest {
                 "/jshERP-boot/platformConfig/getPlatform/name"
         };
         for (String uri : allowedPublic) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", uri);
-            MockHttpServletResponse res = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-            filter.doFilter(req, res, chain);
-            assertNotNull("Public endpoint should pass filter: " + uri, chain.getRequest());
+            MockServerWebExchange ex = MockServerWebExchange.from(MockServerHttpRequest.get(uri).build());
+            AtomicBoolean ok = new AtomicBoolean(false);
+            filter.filter(ex, e -> {
+                ok.set(true);
+                return Mono.empty();
+            }).block();
+            assertTrue("Public endpoint should pass filter: " + uri, ok.get());
         }
     }
 }

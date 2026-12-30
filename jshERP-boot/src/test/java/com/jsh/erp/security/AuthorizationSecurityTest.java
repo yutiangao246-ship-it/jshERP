@@ -10,28 +10,23 @@ import com.jsh.erp.datasource.entities.*;
 import com.jsh.erp.datasource.mappers.*;
 import com.jsh.erp.exception.BusinessRunTimeException;
 import com.jsh.erp.exception.GlobalExceptionHandler;
+import com.jsh.erp.reactive.ReactiveExecutor;
 import com.jsh.erp.service.*;
 import com.jsh.erp.utils.Tools;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.util.*;
 
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class AuthorizationSecurityTest {
 
@@ -58,9 +53,9 @@ public class AuthorizationSecurityTest {
     private RoleService roleService;
     private UserBusinessService userBusinessService;
 
-    private MockMvc userMockMvc;
-    private MockMvc userBusinessMockMvc;
-    private MockMvc roleMockMvc;
+    private WebTestClient userClient;
+    private WebTestClient userBusinessClient;
+    private WebTestClient roleClient;
 
     private User superAdmin;
     private User tenantOwner;
@@ -115,11 +110,11 @@ public class AuthorizationSecurityTest {
         when(roleMapperEx.getRoleWithoutTenant(10L)).thenReturn(defaultTenantRole);
 
         when(redisService.getObjectFromSessionByKey(any(), eq("userId"))).thenAnswer(invocation -> {
-            jakarta.servlet.http.HttpServletRequest req = invocation.getArgument(0);
+            ServerHttpRequest req = invocation.getArgument(0);
             if (req == null) {
                 return null;
             }
-            String token = req.getHeader(RedisService.ACCESS_TOKEN);
+            String token = req.getHeaders().getFirst(RedisService.ACCESS_TOKEN);
             if (TOKEN_LOW_PRIV.equals(token)) return "131";
             if (TOKEN_TENANT_OWNER.equals(token)) return "63";
             if (TOKEN_OTHER_TENANT.equals(token)) return "200";
@@ -182,20 +177,9 @@ public class AuthorizationSecurityTest {
         ReflectionTestUtils.setField(roleController, "userBusinessService", userBusinessService);
         ReflectionTestUtils.setField(roleController, "userService", userService);
 
-        userMockMvc = MockMvcBuilders.standaloneSetup(userController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
-        userBusinessMockMvc = MockMvcBuilders.standaloneSetup(userBusinessController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
-        roleMockMvc = MockMvcBuilders.standaloneSetup(roleController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
-    }
-
-    @After
-    public void tearDown() {
-        RequestContextHolder.resetRequestAttributes();
+        userClient = WebFluxTestSupport.buildClient(userController, new GlobalExceptionHandler());
+        userBusinessClient = WebFluxTestSupport.buildClient(userBusinessController, new GlobalExceptionHandler());
+        roleClient = WebFluxTestSupport.buildClient(roleController, new GlobalExceptionHandler());
     }
 
     private User buildUser(long id, Long tenantId, String loginName, byte isManager) {
@@ -221,68 +205,73 @@ public class AuthorizationSecurityTest {
         return r;
     }
 
-    private void bindRequestToken(String token) {
-        MockHttpServletRequest req = new MockHttpServletRequest();
+    private MockServerHttpRequest reqWithToken(String token) {
+        MockServerHttpRequest.BaseBuilder<?> builder = MockServerHttpRequest.post("/test");
         if (token != null) {
-            req.addHeader(RedisService.ACCESS_TOKEN, token);
+            builder.header(RedisService.ACCESS_TOKEN, token);
         }
-        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(req));
+        return builder.build();
     }
 
-    private JSONObject parseJson(MvcResult result) throws Exception {
-        String body = result.getResponse().getContentAsString();
+    private JSONObject parseJson(String body) {
         return JSONObject.parseObject(body);
     }
 
     @Test
-    public void lowPrivilegeSameTenantUserIsRejectedOnAllUserManagementEndpoints() throws Exception {
+    public void lowPrivilegeSameTenantUserIsRejectedOnAllUserManagementEndpoints() {
         String userPayload = "{\"id\":63,\"loginName\":\"jsh\",\"username\":\"jsh\",\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}";
 
-        assertEquals(403, parseJson(userMockMvc.perform(post("/user/resetPwd")
+        assertEquals(403, parseJson(userClient.post().uri("/user/resetPwd")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":63,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":63,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userMockMvc.perform(post("/user/add")
+        assertEquals(403, parseJson(userClient.post().uri("/user/add")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(userPayload))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue(userPayload)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userMockMvc.perform(put("/user/update")
+        assertEquals(403, parseJson(userClient.put().uri("/user/update")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(userPayload))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue(userPayload)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userMockMvc.perform(delete("/user/delete")
+        assertEquals(403, parseJson(userClient.delete().uri(b -> b.path("/user/delete").queryParam("id", "63").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("id", "63"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userMockMvc.perform(delete("/user/deleteBatch")
+        assertEquals(403, parseJson(userClient.delete().uri(b -> b.path("/user/deleteBatch").queryParam("ids", "63").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("ids", "63"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userMockMvc.perform(post("/user/addUser")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginName\":\"newsub\",\"username\":\"newsub\",\"password\":\"abc\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(userMockMvc.perform(put("/user/updateUser")
+        assertEquals(403, parseJson(userClient.post().uri("/user/addUser")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(userPayload))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"loginName\":\"newsub\",\"username\":\"newsub\",\"password\":\"abc\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userMockMvc.perform(post("/user/batchSetStatus")
+        assertEquals(403, parseJson(userClient.put().uri("/user/updateUser")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":2,\"ids\":\"63\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue(userPayload)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(userClient.post().uri("/user/batchSetStatus")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"status\":2,\"ids\":\"63\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
         verify(userMapper, never()).updateByPrimaryKeySelective(any());
         verify(userMapper, never()).insertSelective(any());
@@ -290,45 +279,48 @@ public class AuthorizationSecurityTest {
     }
 
     @Test
-    public void directUserServiceResetPwdRejectsLowPrivCrossTenantAndSuperAdminTarget() throws Exception {
-        MockHttpServletRequest lowReq = new MockHttpServletRequest();
-        lowReq.addHeader(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV);
+    public void directUserServiceResetPwdRejectsLowPrivCrossTenantAndSuperAdminTarget() {
+        MockServerHttpRequest lowReq = reqWithToken(TOKEN_LOW_PRIV);
         try {
             userService.resetPwd("e10adc3949ba59abbe56e057f20f883e", 63L, lowReq);
             fail("Low-privilege user should be rejected by UserService.resetPwd");
         } catch (BusinessRunTimeException e) {
             assertEquals(403, e.getCode());
+        } catch (Exception e) {
+            fail("Unexpected exception: " + e);
         }
 
-        MockHttpServletRequest ownerReq = new MockHttpServletRequest();
-        ownerReq.addHeader(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER);
+        MockServerHttpRequest ownerReq = reqWithToken(TOKEN_TENANT_OWNER);
         try {
             userService.resetPwd("e10adc3949ba59abbe56e057f20f883e", 201L, ownerReq);
             fail("Cross-tenant password reset should be rejected");
         } catch (BusinessRunTimeException e) {
             assertEquals(403, e.getCode());
+        } catch (Exception e) {
+            fail("Unexpected exception: " + e);
         }
 
-        MockHttpServletRequest adminReq = new MockHttpServletRequest();
-        adminReq.addHeader(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN);
+        MockServerHttpRequest adminReq = reqWithToken(TOKEN_SUPER_ADMIN);
         try {
             userService.resetPwd("e10adc3949ba59abbe56e057f20f883e", 120L, adminReq);
             fail("Resetting DEFAULT_MANAGER password must be rejected");
         } catch (BusinessRunTimeException e) {
             assertEquals(403, e.getCode());
+        } catch (Exception e) {
+            fail("Unexpected exception: " + e);
         }
     }
 
     @Test
-    public void tenantOwnerAndSuperAdminCanManageOwnTenantUsersButCannotCrossTenantTamper() throws Exception {
+    public void tenantOwnerAndSuperAdminCanManageOwnTenantUsersButCannotCrossTenantTamper() {
         when(userMapper.updateByPrimaryKeySelective(any(User.class))).thenReturn(1);
 
-        // Tenant owner resets own sub-user password -> 200 and stores salted p1$ hash
-        JSONObject ownerResetRes = parseJson(userMockMvc.perform(post("/user/resetPwd")
+        JSONObject ownerResetRes = parseJson(userClient.post().uri("/user/resetPwd")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":131,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}"))
-                .andExpect(status().isOk()).andReturn());
+                .bodyValue("{\"id\":131,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody());
         assertEquals(200, ownerResetRes.getIntValue("code"));
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
@@ -337,102 +329,107 @@ public class AuthorizationSecurityTest {
         assertTrue(userCaptor.getValue().getPassword().startsWith("p1$"));
         assertTrue(Tools.verifyPassword("e10adc3949ba59abbe56e057f20f883e", userCaptor.getValue().getPassword()));
 
-        // Super admin resets non-admin user password -> 200
-        JSONObject adminResetRes = parseJson(userMockMvc.perform(post("/user/resetPwd")
+        JSONObject adminResetRes = parseJson(userClient.post().uri("/user/resetPwd")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":131,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}"))
-                .andExpect(status().isOk()).andReturn());
+                .bodyValue("{\"id\":131,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody());
         assertEquals(200, adminResetRes.getIntValue("code"));
 
-        // Tenant owner cross-tenant tampering -> 403
-        assertEquals(403, parseJson(userMockMvc.perform(post("/user/resetPwd")
+        assertEquals(403, parseJson(userClient.post().uri("/user/resetPwd")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":201,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":201,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userMockMvc.perform(put("/user/update")
+        assertEquals(403, parseJson(userClient.put().uri("/user/update")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":201,\"username\":\"hacked\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":201,\"username\":\"hacked\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
         when(userMapper.selectByExample(any(UserExample.class)))
                 .thenReturn(Collections.singletonList(otherTenantSubUser));
-        assertEquals(403, parseJson(userMockMvc.perform(delete("/user/delete")
+        assertEquals(403, parseJson(userClient.delete().uri(b -> b.path("/user/delete").queryParam("id", "201").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                .param("id", "201"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        // Tenant owner resetting DEFAULT_MANAGER password -> 403
-        assertEquals(403, parseJson(userMockMvc.perform(post("/user/resetPwd")
+        assertEquals(403, parseJson(userClient.post().uri("/user/resetPwd")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":120,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":120,\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
     }
 
     @Test
-    public void lowPrivilegeUserIsRejectedOnAllUserBusinessEndpoints() throws Exception {
+    public void lowPrivilegeUserIsRejectedOnAllUserBusinessEndpoints() {
         String ubBody = "{\"type\":\"RoleFunctions\",\"keyId\":\"16\",\"value\":\"[1]\"}";
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(get("/userBusiness/info")
+        assertEquals(403, parseJson(userBusinessClient.get().uri(b -> b.path("/userBusiness/info").queryParam("id", "1").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("id", "1"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(post("/userBusiness/add")
+        assertEquals(403, parseJson(userBusinessClient.post().uri("/userBusiness/add")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(ubBody))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue(ubBody)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(put("/userBusiness/update")
+        assertEquals(403, parseJson(userBusinessClient.put().uri("/userBusiness/update")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":1,\"type\":\"RoleFunctions\",\"keyId\":\"16\",\"value\":\"[1]\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":1,\"type\":\"RoleFunctions\",\"keyId\":\"16\",\"value\":\"[1]\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(delete("/userBusiness/delete")
+        assertEquals(403, parseJson(userBusinessClient.delete().uri(b -> b.path("/userBusiness/delete").queryParam("id", "1").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("id", "1"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(delete("/userBusiness/deleteBatch")
+        assertEquals(403, parseJson(userBusinessClient.delete().uri(b -> b.path("/userBusiness/deleteBatch").queryParam("ids", "1").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("ids", "1"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(get("/userBusiness/checkIsNameExist")
+        assertEquals(403, parseJson(userBusinessClient.get().uri(b -> b.path("/userBusiness/checkIsNameExist")
+                .queryParam("id", "1").queryParam("name", "test").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("id", "1")
-                .param("name", "test"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(get("/userBusiness/getBasicData")
+        assertEquals(403, parseJson(userBusinessClient.get().uri(b -> b.path("/userBusiness/getBasicData")
+                .queryParam("KeyId", "16").queryParam("Type", "RoleFunctions").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("KeyId", "16")
-                .param("Type", "RoleFunctions"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(get("/userBusiness/checkIsValueExist")
+        assertEquals(403, parseJson(userBusinessClient.get().uri(b -> b.path("/userBusiness/checkIsValueExist")
+                .queryParam("type", "RoleFunctions").queryParam("keyId", "16").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("type", "RoleFunctions")
-                .param("keyId", "16"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(post("/userBusiness/updateBtnStr")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"roleId\":\"16\",\"btnStr\":\"[]\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(post("/userBusiness/updateOneValueByKeyIdAndType")
+        assertEquals(403, parseJson(userBusinessClient.post().uri("/userBusiness/updateBtnStr")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"type\":\"UserRole\",\"keyIds\":[131],\"oneValue\":\"16\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"roleId\":\"16\",\"btnStr\":\"[]\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(userBusinessClient.post().uri("/userBusiness/updateOneValueByKeyIdAndType")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"type\":\"UserRole\",\"keyIds\":[131],\"oneValue\":\"16\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
         verify(userBusinessMapper, never()).insertSelective(any());
         verify(userBusinessMapper, never()).updateByExampleSelective(any(), any());
@@ -445,177 +442,188 @@ public class AuthorizationSecurityTest {
         when(userBusinessMapper.insertSelective(any(UserBusiness.class))).thenReturn(1);
         when(functionService.getFunction()).thenReturn(Collections.emptyList());
 
-        // Same-tenant role succeeds for tenant owner
-        assertEquals(200, parseJson(userBusinessMockMvc.perform(get("/userBusiness/getBasicData")
+        assertEquals(200, parseJson(userBusinessClient.get().uri(b -> b.path("/userBusiness/getBasicData")
+                .queryParam("KeyId", "16").queryParam("Type", "RoleFunctions").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                .param("KeyId", "16")
-                .param("Type", "RoleFunctions"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(200, parseJson(userBusinessMockMvc.perform(post("/userBusiness/updateBtnStr")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"roleId\":\"16\",\"btnStr\":\"[{\\\"funId\\\":33,\\\"btnStr\\\":\\\"1\\\"}]\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        // Cross-tenant role / global role / system function escalation -> 403
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(post("/userBusiness/updateBtnStr")
+        assertEquals(200, parseJson(userBusinessClient.post().uri("/userBusiness/updateBtnStr")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"roleId\":\"99\",\"btnStr\":\"[]\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"roleId\":\"16\",\"btnStr\":\"[{\\\"funId\\\":33,\\\"btnStr\\\":\\\"1\\\"}]\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(get("/userBusiness/getBasicData")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                .param("KeyId", "4")
-                .param("Type", "RoleFunctions"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(post("/userBusiness/add")
+        assertEquals(403, parseJson(userBusinessClient.post().uri("/userBusiness/updateBtnStr")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"type\":\"UserRole\",\"keyId\":\"131\",\"value\":\"[4]\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"roleId\":\"99\",\"btnStr\":\"[]\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(userBusinessMockMvc.perform(post("/userBusiness/add")
+        assertEquals(403, parseJson(userBusinessClient.get().uri(b -> b.path("/userBusiness/getBasicData")
+                .queryParam("KeyId", "4").queryParam("Type", "RoleFunctions").build())
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(userBusinessClient.post().uri("/userBusiness/add")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"type\":\"RoleFunctions\",\"keyId\":\"16\",\"value\":\"[16]\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"type\":\"UserRole\",\"keyId\":\"131\",\"value\":\"[4]\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        // Super admin succeeds on role 4
-        assertEquals(200, parseJson(userBusinessMockMvc.perform(post("/userBusiness/add")
+        assertEquals(403, parseJson(userBusinessClient.post().uri("/userBusiness/add")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"type\":\"RoleFunctions\",\"keyId\":\"16\",\"value\":\"[16]\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(200, parseJson(userBusinessClient.post().uri("/userBusiness/add")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"type\":\"RoleFunctions\",\"keyId\":\"4\",\"value\":\"[16]\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"type\":\"RoleFunctions\",\"keyId\":\"4\",\"value\":\"[16]\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
     }
 
     @Test
-    public void lowPrivilegeUserIsRejectedOnAllRoleEndpoints() throws Exception {
-        assertEquals(403, parseJson(roleMockMvc.perform(get("/role/info")
+    public void lowPrivilegeUserIsRejectedOnAllRoleEndpoints() {
+        assertEquals(403, parseJson(roleClient.get().uri(b -> b.path("/role/info").queryParam("id", "16").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("id", "16"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(roleMockMvc.perform(get("/role/list")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(roleMockMvc.perform(post("/role/add")
+        assertEquals(403, parseJson(roleClient.get().uri("/role/list")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"EvilRole\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(roleMockMvc.perform(put("/role/update")
+        assertEquals(403, parseJson(roleClient.post().uri("/role/add")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":16,\"name\":\"Hacked\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"name\":\"EvilRole\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(roleMockMvc.perform(delete("/role/delete")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("id", "16"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(roleMockMvc.perform(delete("/role/deleteBatch")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("ids", "16"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(roleMockMvc.perform(get("/role/checkIsNameExist")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("id", "16")
-                .param("name", "TenantClerk"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(roleMockMvc.perform(get("/role/findUserRole")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                .param("UBType", "UserRole")
-                .param("UBKeyId", "131"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(roleMockMvc.perform(get("/role/allList")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(roleMockMvc.perform(get("/role/tenantRoleList")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
-
-        assertEquals(403, parseJson(roleMockMvc.perform(post("/role/batchSetStatus")
+        assertEquals(403, parseJson(roleClient.put().uri("/role/update")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":false,\"ids\":\"16\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":16,\"name\":\"Hacked\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(roleClient.delete().uri(b -> b.path("/role/delete").queryParam("id", "16").build())
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(roleClient.delete().uri(b -> b.path("/role/deleteBatch").queryParam("ids", "16").build())
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(roleClient.get().uri(b -> b.path("/role/checkIsNameExist")
+                .queryParam("id", "16").queryParam("name", "TenantClerk").build())
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(roleClient.get().uri(b -> b.path("/role/findUserRole")
+                .queryParam("UBType", "UserRole").queryParam("UBKeyId", "131").build())
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(roleClient.get().uri("/role/allList")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(roleClient.get().uri("/role/tenantRoleList")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
+
+        assertEquals(403, parseJson(roleClient.post().uri("/role/batchSetStatus")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"status\":false,\"ids\":\"16\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
     }
 
     @Test
-    public void tenantOwnerCanManageOwnRolesOnlyAndSuperAdminCanAccessTenantRoleList() throws Exception {
+    public void tenantOwnerCanManageOwnRolesOnlyAndSuperAdminCanAccessTenantRoleList() {
         when(roleMapper.insertSelective(any(Role.class))).thenReturn(1);
         when(roleMapper.updateByPrimaryKeySelective(any(Role.class))).thenReturn(1);
         when(roleMapperEx.selectByConditionRole(any(), any())).thenReturn(Collections.emptyList());
         when(roleMapper.selectByExample(any())).thenReturn(Arrays.asList(tenantOwnedRole, globalAdminRole));
         when(userBusinessMapperEx.getBasicDataByKeyIdAndType("131", "UserRole")).thenReturn(Collections.emptyList());
 
-        // Tenant owner succeeds on own-tenant role endpoints
-        assertEquals(200, parseJson(roleMockMvc.perform(get("/role/list")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+        assertEquals(200, parseJson(roleClient.get().uri("/role/list")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(200, parseJson(roleMockMvc.perform(post("/role/add")
+        assertEquals(200, parseJson(roleClient.post().uri("/role/add")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"NewRole\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"name\":\"NewRole\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(200, parseJson(roleMockMvc.perform(put("/role/update")
+        assertEquals(200, parseJson(roleClient.put().uri("/role/update")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":16,\"name\":\"UpdatedClerk\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":16,\"name\":\"UpdatedClerk\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        MvcResult findUserRoleRes = roleMockMvc.perform(get("/role/findUserRole")
+        String findUserRoleBody = roleClient.get().uri(b -> b.path("/role/findUserRole")
+                .queryParam("UBType", "UserRole").queryParam("UBKeyId", "131").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                .param("UBType", "UserRole")
-                .param("UBKeyId", "131"))
-                .andExpect(status().isOk()).andReturn();
-        JSONArray roleArray = JSONArray.parseArray(findUserRoleRes.getResponse().getContentAsString());
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody();
+        JSONArray roleArray = JSONArray.parseArray(findUserRoleBody);
         assertEquals(1, roleArray.size());
         assertEquals(16L, roleArray.getJSONObject(0).getLongValue("id"));
 
-        // Tenant owner is rejected on cross-tenant role, global roles (4, 10), and tenantRoleList
-        assertEquals(403, parseJson(roleMockMvc.perform(put("/role/update")
+        assertEquals(403, parseJson(roleClient.put().uri("/role/update")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":99,\"name\":\"CrossTenant\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":99,\"name\":\"CrossTenant\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(roleMockMvc.perform(delete("/role/delete")
+        assertEquals(403, parseJson(roleClient.delete().uri(b -> b.path("/role/delete").queryParam("id", "4").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                .param("id", "4"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(roleMockMvc.perform(delete("/role/delete")
+        assertEquals(403, parseJson(roleClient.delete().uri(b -> b.path("/role/delete").queryParam("id", "10").build())
                 .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                .param("id", "10"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        assertEquals(403, parseJson(roleMockMvc.perform(get("/role/tenantRoleList")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+        assertEquals(403, parseJson(roleClient.get().uri("/role/tenantRoleList")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
 
-        // Super admin succeeds on tenantRoleList and updating role 4
-        roleMockMvc.perform(get("/role/tenantRoleList")
-                .header(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN))
-                .andExpect(status().isOk());
+        roleClient.get().uri("/role/tenantRoleList")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN)
+                .exchange().expectStatus().isOk();
 
-        assertEquals(200, parseJson(roleMockMvc.perform(put("/role/update")
+        assertEquals(200, parseJson(roleClient.put().uri("/role/update")
                 .header(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":4,\"name\":\"SuperAdminRole\"}"))
-                .andExpect(status().isOk()).andReturn()).getIntValue("code"));
+                .bodyValue("{\"id\":4,\"name\":\"SuperAdminRole\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody()).getIntValue("code"));
     }
 
     @Test
@@ -624,37 +632,31 @@ public class AuthorizationSecurityTest {
         tenantObj.put("loginName", "newtenant");
         tenantObj.put("password", "e10adc3949ba59abbe56e057f20f883e");
 
-        // Unauthenticated -> 403
         try {
-            tenantService.insertTenant(tenantObj, new MockHttpServletRequest());
+            tenantService.insertTenant(tenantObj, MockServerHttpRequest.post("/tenant/add").build());
             fail("Unauthenticated insertTenant must fail");
         } catch (BusinessRunTimeException e) {
             assertEquals(403, e.getCode());
+        } catch (Exception e) {
+            fail("Unexpected exception: " + e);
         }
 
-        // Low-privilege user -> 403
-        bindRequestToken(TOKEN_LOW_PRIV);
-        MockHttpServletRequest lowReq = new MockHttpServletRequest();
-        lowReq.addHeader(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV);
+        MockServerHttpRequest lowReq = reqWithToken(TOKEN_LOW_PRIV);
         try {
-            tenantService.insertTenant(tenantObj, lowReq);
+            ReactiveExecutor.call(lowReq, () -> tenantService.insertTenant(tenantObj, lowReq)).block();
             fail("Low-privilege insertTenant must fail");
         } catch (BusinessRunTimeException e) {
             assertEquals(403, e.getCode());
         }
 
-        // Tenant owner (not DEFAULT_MANAGER) -> 403
-        bindRequestToken(TOKEN_TENANT_OWNER);
-        MockHttpServletRequest ownerReq = new MockHttpServletRequest();
-        ownerReq.addHeader(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER);
+        MockServerHttpRequest ownerReq = reqWithToken(TOKEN_TENANT_OWNER);
         try {
-            tenantService.insertTenant(tenantObj, ownerReq);
+            ReactiveExecutor.call(ownerReq, () -> tenantService.insertTenant(tenantObj, ownerReq)).block();
             fail("Tenant owner insertTenant must fail");
         } catch (BusinessRunTimeException e) {
             assertEquals(403, e.getCode());
         }
 
-        // DEFAULT_MANAGER -> succeeds
         PlatformConfig regCfg = new PlatformConfig();
         regCfg.setPlatformKey("register_flag");
         regCfg.setPlatformValue("1");
@@ -668,11 +670,9 @@ public class AuthorizationSecurityTest {
         ReflectionTestUtils.setField(userService, "userNumLimit", 5);
         ReflectionTestUtils.setField(userService, "tryDayLimit", 30);
 
-        bindRequestToken(TOKEN_SUPER_ADMIN);
-        MockHttpServletRequest adminReq = new MockHttpServletRequest();
-        adminReq.addHeader(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN);
-        int inserted = tenantService.insertTenant(tenantObj, adminReq);
-        assertEquals(1, inserted);
+        MockServerHttpRequest adminReq = reqWithToken(TOKEN_SUPER_ADMIN);
+        Integer inserted = ReactiveExecutor.call(adminReq, () -> tenantService.insertTenant(tenantObj, adminReq)).block();
+        assertEquals(Integer.valueOf(1), inserted);
         verify(tenantMapper).insertSelective(any(Tenant.class));
     }
 }

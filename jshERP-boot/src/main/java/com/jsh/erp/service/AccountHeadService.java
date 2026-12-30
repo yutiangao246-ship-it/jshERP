@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
@@ -18,11 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
@@ -152,7 +152,7 @@ public class AccountHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertAccountHead(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int insertAccountHead(JSONObject obj, ServerHttpRequest request) throws Exception{
         AccountHead accountHead = JSONObject.parseObject(obj.toJSONString(), AccountHead.class);
         int result=0;
         try{
@@ -168,7 +168,7 @@ public class AccountHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateAccountHead(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateAccountHead(JSONObject obj, ServerHttpRequest request)throws Exception {
         AccountHead accountHead = JSONObject.parseObject(obj.toJSONString(), AccountHead.class);
         int result=0;
         try{
@@ -182,12 +182,12 @@ public class AccountHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteAccountHead(Long id, HttpServletRequest request)throws Exception {
+    public int deleteAccountHead(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteAccountHeadByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteAccountHead(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteAccountHead(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteAccountHeadByIds(ids);
     }
 
@@ -225,7 +225,7 @@ public class AccountHeadService {
         //逻辑删除文件
         systemConfigService.deleteFileByPathList(pathList);
         logService.insertLog("财务单据", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         return 1;
     }
 
@@ -287,7 +287,7 @@ public class AccountHeadService {
                 String statusStr = status.equals("1")?"[审核]":"[反审核]";
                 logService.insertLog("财务单据",
                         new StringBuffer(statusStr).append(String.join(", ", noList)).toString(),
-                        ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                        ReactiveRequestContext.currentRequest());
             }
         } else {
             result = 1;
@@ -296,7 +296,7 @@ public class AccountHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void addAccountHeadAndDetail(String beanJson, String rows, HttpServletRequest request) throws Exception {
+    public void addAccountHeadAndDetail(String beanJson, String rows, ServerHttpRequest request) throws Exception {
         AccountHead accountHead = JSONObject.parseObject(beanJson, AccountHead.class);
         //校验单号是否重复
         if(checkIsBillNoExist(0L, accountHead.getBillNo())>0) {
@@ -346,7 +346,7 @@ public class AccountHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void updateAccountHeadAndDetail(String beanJson, String rows, HttpServletRequest request) throws Exception {
+    public void updateAccountHeadAndDetail(String beanJson, String rows, ServerHttpRequest request) throws Exception {
         AccountHead accountHead = JSONObject.parseObject(beanJson, AccountHead.class);
         //校验单号是否重复
         if(checkIsBillNoExist(accountHead.getId(), accountHead.getBillNo())>0) {

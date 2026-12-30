@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.jsh.erp.datasource.entities.*;
 import com.jsh.erp.datasource.mappers.TenantMapper;
 import com.jsh.erp.exception.BusinessParamCheckingException;
@@ -19,12 +21,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
@@ -66,14 +65,11 @@ public class UserService {
     @Value("${security.admin-login-email-notify:false}")
     private boolean adminLoginEmailNotify;
 
-    public User resolveCurrentUser(HttpServletRequest request) {
+    public User resolveCurrentUser(ServerHttpRequest request) {
         try {
-            HttpServletRequest targetRequest = request;
+            ServerHttpRequest targetRequest = request;
             if (targetRequest == null) {
-                RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-                if (attrs instanceof ServletRequestAttributes) {
-                    targetRequest = ((ServletRequestAttributes) attrs).getRequest();
-                }
+                targetRequest = ReactiveRequestContext.currentRequest();
             }
             if (targetRequest == null || redisService == null) {
                 return null;
@@ -104,7 +100,7 @@ public class UserService {
         return isSuperAdmin(user) || (user != null && user.getId() != null && user.getId().equals(user.getTenantId()));
     }
 
-    public User requireAdmin(HttpServletRequest request) {
+    public User requireAdmin(ServerHttpRequest request) {
         User currentUser = resolveCurrentUser(request);
         if (!isTenantAdminOrSuperAdmin(currentUser)) {
             throw new BusinessRunTimeException(403, "无权限操作");
@@ -112,7 +108,7 @@ public class UserService {
         return currentUser;
     }
 
-    public User requireSuperAdmin(HttpServletRequest request) {
+    public User requireSuperAdmin(ServerHttpRequest request) {
         User currentUser = resolveCurrentUser(request);
         if (!isSuperAdmin(currentUser)) {
             throw new BusinessRunTimeException(403, "无权限操作");
@@ -120,13 +116,13 @@ public class UserService {
         return currentUser;
     }
 
-    private HttpServletRequest resolveRequest(HttpServletRequest request) {
+    private ServerHttpRequest resolveRequest(ServerHttpRequest request) {
         if (request != null) {
             return request;
         }
-        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-        if (attrs instanceof ServletRequestAttributes) {
-            return ((ServletRequestAttributes) attrs).getRequest();
+        ServerHttpRequest current = ReactiveRequestContext.currentRequest();
+        if (current != null) {
+            return current;
         }
         return null;
     }
@@ -134,19 +130,14 @@ public class UserService {
     public User getUser(long id)throws Exception {
         User result=null;
         try{
-            RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-            if (attrs instanceof ServletRequestAttributes) {
-                HttpServletRequest request = ((ServletRequestAttributes) attrs).getRequest();
-                if (request == null) {
-                    result = userMapper.selectByPrimaryKey(id);
-                } else {
-                    Long userId = this.getUserId(request);
-                    if (userId != null) {
-                        result = userMapper.selectByPrimaryKey(id);
-                    }
-                }
-            } else {
+            ServerHttpRequest request = ReactiveRequestContext.currentRequest();
+            if (request == null) {
                 result = userMapper.selectByPrimaryKey(id);
+            } else {
+                Long userId = this.getUserId(request);
+                if (userId != null) {
+                    result = userMapper.selectByPrimaryKey(id);
+                }
             }
         }catch(Exception e){
             JshException.readFail(logger, e);
@@ -170,7 +161,7 @@ public class UserService {
         return list;
     }
 
-    public List<User> getUser(HttpServletRequest request) throws Exception {
+    public List<User> getUser(ServerHttpRequest request) throws Exception {
         List<User> list=null;
         try{
             //先校验是否登录，然后才能查询用户数据
@@ -230,7 +221,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertUser(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertUser(JSONObject obj, ServerHttpRequest request)throws Exception {
         User currentUser = requireAdmin(request);
         User user = JSONObject.parseObject(obj.toJSONString(), User.class);
         if (user == null || StringUtil.isEmpty(user.getLoginName())) {
@@ -278,7 +269,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateUser(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateUser(JSONObject obj, ServerHttpRequest request) throws Exception{
         User currentUser = requireAdmin(request);
         User user = JSONObject.parseObject(obj.toJSONString(), User.class);
         if (user == null || user.getId() == null) {
@@ -322,7 +313,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateUserByObj(User user, HttpServletRequest request) throws Exception{
+    public int updateUserByObj(User user, ServerHttpRequest request) throws Exception{
         int result=0;
         try{
             User currentUser = resolveCurrentUser(request);
@@ -341,7 +332,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int resetPwd(String md5Pwd, Long id, HttpServletRequest request) throws Exception{
+    public int resetPwd(String md5Pwd, Long id, ServerHttpRequest request) throws Exception{
         User currentUser = requireAdmin(request);
         if (id == null || StringUtil.isEmpty(md5Pwd)) {
             return 0;
@@ -376,7 +367,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteUser(Long id, HttpServletRequest request)throws Exception {
+    public int deleteUser(Long id, ServerHttpRequest request)throws Exception {
         if (id == null) {
             return 0;
         }
@@ -384,12 +375,12 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteUser(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteUser(String ids, ServerHttpRequest request)throws Exception {
         return batDeleteUser(ids, request);
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batDeleteUser(String ids, HttpServletRequest request) throws Exception{
+    public int batDeleteUser(String ids, ServerHttpRequest request) throws Exception{
         User currentUser = requireAdmin(request);
         if (StringUtil.isEmpty(ids)) {
             return 0;
@@ -475,7 +466,7 @@ public class UserService {
      * @return
      * @throws Exception
      */
-    public Map<String, Object> login(String loginName, String password, HttpServletRequest request) throws Exception {
+    public Map<String, Object> login(String loginName, String password, ServerHttpRequest request) throws Exception {
         Map<String, Object> data = new HashMap<>();
         String msgTip = "";
         User user = null;
@@ -546,7 +537,7 @@ public class UserService {
         return data;
     }
 
-    public Map<String, Object> loginByWeixinUser(User weixinUser, HttpServletRequest request) throws Exception {
+    public Map<String, Object> loginByWeixinUser(User weixinUser, ServerHttpRequest request) throws Exception {
         Map<String, Object> data = new HashMap<>();
         String msgTip = "";
         User user = null;
@@ -673,7 +664,7 @@ public class UserService {
      * @param user
      * @throws Exception
      */
-    private void sendEmailToCurrentUser(HttpServletRequest request, User user) throws Exception {
+    private void sendEmailToCurrentUser(ServerHttpRequest request, User user) throws Exception {
         if (!adminLoginEmailNotify) {
             return;
         }
@@ -738,7 +729,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void addUserAndOrgUserRel(UserEx ue, HttpServletRequest request) throws Exception{
+    public void addUserAndOrgUserRel(UserEx ue, ServerHttpRequest request) throws Exception{
         User currentUser = requireAdmin(request);
         String normalizedLoginName = (ue == null || ue.getLoginName() == null) ? null : ue.getLoginName().trim();
         if (ue == null || StringUtil.isEmpty(normalizedLoginName)
@@ -839,7 +830,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void registerUser(UserEx ue, Integer manageRoleId, HttpServletRequest request) throws Exception{
+    public void registerUser(UserEx ue, Integer manageRoleId, ServerHttpRequest request) throws Exception{
         PlatformConfig registerConfig = platformConfigService.getPlatformConfigByKey("register_flag");
         if (registerConfig == null || !"1".equals(registerConfig.getPlatformValue())) {
             throw new BusinessRunTimeException(403, "暂未开启注册");
@@ -851,7 +842,7 @@ public class UserService {
      * 仅限超级管理员（TenantService.insertTenant）创建租户使用：不受 register_flag 限制，允许指定人数与到期时间
      */
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void registerUserBySuperAdmin(UserEx ue, Integer manageRoleId, HttpServletRequest request) throws Exception {
+    public void registerUserBySuperAdmin(UserEx ue, Integer manageRoleId, ServerHttpRequest request) throws Exception {
         requireSuperAdmin(request);
         Integer effectiveUserNumLimit = (ue != null && ue.getUserNumLimit() != null && ue.getUserNumLimit() > 0)
                 ? ue.getUserNumLimit()
@@ -943,7 +934,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void updateUserAndOrgUserRel(UserEx ue, HttpServletRequest request) throws Exception{
+    public void updateUserAndOrgUserRel(UserEx ue, ServerHttpRequest request) throws Exception{
         User currentUser = requireAdmin(request);
         if (ue == null || ue.getId() == null) {
             throw new BusinessRunTimeException(400, "用户ID不能为空");
@@ -1162,7 +1153,7 @@ public class UserService {
      * @param request
      * @return
      */
-    public Long getUserId(HttpServletRequest request) throws Exception{
+    public Long getUserId(ServerHttpRequest request) throws Exception{
         if (request == null || redisService == null) {
             return null;
         }
@@ -1217,7 +1208,7 @@ public class UserService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchSetStatus(Byte status, String ids, HttpServletRequest request)throws Exception {
+    public int batchSetStatus(Byte status, String ids, ServerHttpRequest request)throws Exception {
         User currentUser = requireAdmin(request);
         if (StringUtil.isEmpty(ids) || status == null) {
             return 0;

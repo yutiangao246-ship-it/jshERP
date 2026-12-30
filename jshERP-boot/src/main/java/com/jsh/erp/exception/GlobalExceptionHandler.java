@@ -3,19 +3,16 @@ package com.jsh.erp.exception;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.ExceptionConstants;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-import jakarta.servlet.http.HttpServletRequest;
 
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(value = Exception.class)
-    @ResponseBody
-    public Object handleException(Exception e, HttpServletRequest request) {
+    public Object handleException(Exception e, ServerHttpRequest request) {
         JSONObject status = new JSONObject();
 
         // 针对业务参数异常的处理
@@ -25,7 +22,7 @@ public class GlobalExceptionHandler {
             return status;
         }
 
-        //针对业务运行时异常的处理
+        // 针对业务运行时异常的处理
         if (e instanceof BusinessRunTimeException) {
             status.put(ExceptionConstants.GLOBAL_RETURNS_CODE, ((BusinessRunTimeException) e).getCode());
             status.put(ExceptionConstants.GLOBAL_RETURNS_DATA, ((BusinessRunTimeException) e).getData());
@@ -34,11 +31,9 @@ public class GlobalExceptionHandler {
 
         status.put(ExceptionConstants.GLOBAL_RETURNS_CODE, ExceptionConstants.SERVICE_SYSTEM_ERROR_CODE);
         status.put(ExceptionConstants.GLOBAL_RETURNS_DATA, ExceptionConstants.SERVICE_SYSTEM_ERROR_MSG);
-        log.error("Global Exception Occured => url : {}, msg : {}", request.getRequestURL(), e.getMessage());
-        /**
-         * 这里输出完整的堆栈信息，否则有些异常完全不知道哪里出错了。
-         */
-        log.error("Global Exception Occured => url : {}", request.getRequestURL(), e);
+        String url = request != null ? request.getURI().toString() : "unknown";
+        log.error("Global Exception Occured => url : {}, msg : {}", url, e.getMessage());
+        log.error("Global Exception Occured => url : {}", url, e);
         return status;
     }
 }

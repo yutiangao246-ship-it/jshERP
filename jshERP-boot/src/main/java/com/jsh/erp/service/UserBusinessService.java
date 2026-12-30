@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONReader;
@@ -18,12 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.*;
 
 @Service
@@ -54,13 +53,13 @@ public class UserBusinessService {
     @Resource
     private FunctionService functionService;
 
-    private HttpServletRequest resolveRequest(HttpServletRequest request) {
+    private ServerHttpRequest resolveRequest(ServerHttpRequest request) {
         if (request != null) {
             return request;
         }
-        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-        if (attrs instanceof ServletRequestAttributes) {
-            return ((ServletRequestAttributes) attrs).getRequest();
+        ServerHttpRequest current = ReactiveRequestContext.currentRequest();
+        if (current != null) {
+            return current;
         }
         return null;
     }
@@ -318,7 +317,7 @@ public class UserBusinessService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertUserBusiness(JSONObject obj, HttpServletRequest request) throws Exception {
+    public int insertUserBusiness(JSONObject obj, ServerHttpRequest request) throws Exception {
         User currentUser = userService.requireAdmin(request);
         UserBusiness userBusiness = JSONObject.parseObject(obj.toJSONString(), UserBusiness.class, JSONReader.Feature.SupportSmartMatch);
         if (userBusiness == null) {
@@ -347,7 +346,7 @@ public class UserBusinessService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateUserBusiness(JSONObject obj, HttpServletRequest request) throws Exception {
+    public int updateUserBusiness(JSONObject obj, ServerHttpRequest request) throws Exception {
         User currentUser = userService.requireAdmin(request);
         UserBusiness userBusiness = JSONObject.parseObject(obj.toJSONString(), UserBusiness.class, JSONReader.Feature.SupportSmartMatch);
         if (userBusiness == null || userBusiness.getId() == null) {
@@ -390,7 +389,7 @@ public class UserBusinessService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteUserBusiness(Long id, HttpServletRequest request)throws Exception {
+    public int deleteUserBusiness(Long id, ServerHttpRequest request)throws Exception {
         userService.requireAdmin(request);
         if (id == null) {
             return 0;
@@ -399,7 +398,7 @@ public class UserBusinessService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteUserBusiness(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteUserBusiness(String ids, ServerHttpRequest request)throws Exception {
         userService.requireAdmin(request);
         return batchDeleteUserBusinessByIds(ids, request);
     }
@@ -409,7 +408,7 @@ public class UserBusinessService {
         return batchDeleteUserBusinessByIds(ids, null);
     }
 
-    private int batchDeleteUserBusinessByIds(String ids, HttpServletRequest request) throws Exception{
+    private int batchDeleteUserBusinessByIds(String ids, ServerHttpRequest request) throws Exception{
         User currentUser = userService.requireAdmin(request);
         if (StringUtil.isEmpty(ids)) {
             return 0;

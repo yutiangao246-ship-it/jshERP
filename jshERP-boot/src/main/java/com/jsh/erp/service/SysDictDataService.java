@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.SysDictData;
 import com.jsh.erp.datasource.mappers.SysDictDataMapper;
@@ -11,11 +13,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.List;
 
 /**
@@ -120,12 +120,12 @@ public class SysDictDataService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteDictData(Long id, HttpServletRequest request) throws Exception {
+    public int deleteDictData(Long id, ServerHttpRequest request) throws Exception {
         return batchDeleteDictDataByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteDictData(String ids, HttpServletRequest request) throws Exception {
+    public int batchDeleteDictData(String ids, ServerHttpRequest request) throws Exception {
         return batchDeleteDictDataByIds(ids);
     }
 
@@ -151,7 +151,7 @@ public class SysDictDataService {
             DictUtils.setDictCache(dictType, dictDatas);
             //记录日志
             logService.insertLog("字典数据", sb.toString(),
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
         } catch (Exception e) {
             JshException.writeFail(logger, e);
         }

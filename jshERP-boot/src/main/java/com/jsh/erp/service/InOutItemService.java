@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
@@ -18,11 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -90,7 +90,7 @@ public class InOutItemService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertInOutItem(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertInOutItem(JSONObject obj, ServerHttpRequest request)throws Exception {
         InOutItem inOutItem = JSONObject.parseObject(obj.toJSONString(), InOutItem.class);
         int exist = checkIsNameAndTypeExist(inOutItem.getId(), inOutItem.getName(), inOutItem.getType());
         if(exist>0) {
@@ -111,7 +111,7 @@ public class InOutItemService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateInOutItem(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateInOutItem(JSONObject obj, ServerHttpRequest request)throws Exception {
         InOutItem inOutItem = JSONObject.parseObject(obj.toJSONString(), InOutItem.class);
         int exist = checkIsNameAndTypeExist(inOutItem.getId(), inOutItem.getName(), inOutItem.getType());
         if(exist>0) {
@@ -131,12 +131,12 @@ public class InOutItemService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteInOutItem(Long id, HttpServletRequest request)throws Exception {
+    public int deleteInOutItem(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteInOutItemByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteInOutItem(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteInOutItem(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteInOutItemByIds(ids);
     }
 
@@ -165,7 +165,7 @@ public class InOutItemService {
             sb.append("[").append(inOutItem.getName()).append("]");
         }
         logService.insertLog("收支项目", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         User userInfo=userService.getCurrentUser();
         try{
             result=inOutItemMapperEx.batchDeleteInOutItemByIds(new Date(),userInfo==null?null:userInfo.getId(),idArray);
@@ -228,7 +228,7 @@ public class InOutItemService {
     public int batchSetStatus(Boolean status, String ids)throws Exception {
         logService.insertLog("收支项目",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ENABLED).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         List<Long> inOutItemIds = StringUtil.strToLongList(ids);
         InOutItem inOutItem = new InOutItem();
         inOutItem.setEnabled(status);

@@ -23,9 +23,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 
+import com.jsh.erp.reactive.ReactiveExecutor;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -68,8 +71,9 @@ public class UserController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         User currentUser = userService.resolveCurrentUser(request);
         if (currentUser == null || (!userService.isTenantAdminOrSuperAdmin(currentUser) && !Objects.equals(currentUser.getId(), id))) {
             throw new BusinessRunTimeException(403, "无权限操作");
@@ -86,59 +90,71 @@ public class UserController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         String userName = StringUtil.getInfo(search, "userName");
         String loginName = StringUtil.getInfo(search, "loginName");
         List<UserEx> list = userService.select(userName, loginName);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int insert = userService.insertUser(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int update = userService.updateUser(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int delete = userService.deleteUser(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int delete = userService.batchDeleteUser(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/checkIsNameExist")
     @Operation(summary = "检查名称是否存在")
-    public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
-                                   HttpServletRequest request)throws Exception {
+    public Mono<String> checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int exist = userService.checkIsNameExist(id, name);
@@ -148,69 +164,76 @@ public class UserController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     @PostMapping(value = "/login")
     @Operation(summary = "登录")
-    public BaseResponseInfo login(@RequestBody UserEx userParam, HttpServletRequest request, HttpServletResponse response)throws Exception {
-        BaseResponseInfo res = new BaseResponseInfo();
-        try {
-            if (userParam == null || StringUtil.isEmpty(userParam.getLoginName()) || StringUtil.isEmpty(userParam.getPassword())) {
+    public Mono<BaseResponseInfo> login(@RequestBody UserEx userParam, ServerWebExchange exchange) {
+        return ReactiveExecutor.call(exchange, () -> {
+            BaseResponseInfo res = new BaseResponseInfo();
+            try {
+                if (userParam == null || StringUtil.isEmpty(userParam.getLoginName()) || StringUtil.isEmpty(userParam.getPassword())) {
+                    res.code = 500;
+                    res.data = "用户名或密码不能为空";
+                    return res;
+                }
+                userService.validateCaptcha(userParam.getCode(), userParam.getUuid());
+                Map<String, Object> data = userService.login(userParam.getLoginName().trim(), userParam.getPassword().trim(), exchange.getRequest());
+                if (data != null && data.get("token") != null) {
+                    String token = data.get("token").toString();
+                    exchange.getResponse().addCookie(ResponseCookie.from(RedisService.ACCESS_TOKEN, token)
+                            .path("/jshERP-boot").httpOnly(true).sameSite("Lax").build());
+                }
+                res.code = 200;
+                res.data = data;
+            } catch (BusinessRunTimeException e) {
+                throw new BusinessRunTimeException(e.getCode(), e.getMessage());
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
                 res.code = 500;
-                res.data = "用户名或密码不能为空";
-                return res;
+                res.data = "用户登录失败";
             }
-            userService.validateCaptcha(userParam.getCode(), userParam.getUuid());
-            Map<String, Object> data = userService.login(userParam.getLoginName().trim(), userParam.getPassword().trim(), request);
-            if (data != null && data.get("token") != null && response != null) {
-                String token = data.get("token").toString();
-                response.addHeader("Set-Cookie", "X-Access-Token=" + token + "; Path=/jshERP-boot; HttpOnly; SameSite=Lax");
-            }
-            res.code = 200;
-            res.data = data;
-        } catch (BusinessRunTimeException e) {
-            throw new BusinessRunTimeException(e.getCode(), e.getMessage());
-        } catch(Exception e){
-            logger.error(e.getMessage(), e);
-            res.code = 500;
-            res.data = "用户登录失败";
-        }
-        return res;
+            return res;
+        });
     }
 
     @PostMapping(value = "/weixinLogin")
     @Operation(summary = "微信登录")
-    public BaseResponseInfo weixinLogin(@RequestBody JSONObject jsonObject,
-                                  HttpServletRequest request, HttpServletResponse response)throws Exception {
-        BaseResponseInfo res = new BaseResponseInfo();
-        try {
-            String weixinCode = jsonObject.getString("weixinCode");
-            User user = userService.getUserByWeixinCode(weixinCode);
-            if(user == null) {
-                res.code = 501;
-                res.data = "微信未绑定";
-            } else {
-                logger.info("微信登录:" + user.getLoginName());
-                Map<String, Object> data = userService.loginByWeixinUser(user, request);
-                if (data != null && data.get("token") != null && response != null) {
-                    String token = data.get("token").toString();
-                    response.addHeader("Set-Cookie", "X-Access-Token=" + token + "; Path=/jshERP-boot; HttpOnly; SameSite=Lax");
+    public Mono<BaseResponseInfo> weixinLogin(@RequestBody JSONObject jsonObject, ServerWebExchange exchange) {
+        return ReactiveExecutor.call(exchange, () -> {
+            BaseResponseInfo res = new BaseResponseInfo();
+            try {
+                String weixinCode = jsonObject.getString("weixinCode");
+                User user = userService.getUserByWeixinCode(weixinCode);
+                if (user == null) {
+                    res.code = 501;
+                    res.data = "微信未绑定";
+                } else {
+                    logger.info("微信登录:" + user.getLoginName());
+                    Map<String, Object> data = userService.loginByWeixinUser(user, exchange.getRequest());
+                    if (data != null && data.get("token") != null) {
+                        String token = data.get("token").toString();
+                        exchange.getResponse().addCookie(ResponseCookie.from(RedisService.ACCESS_TOKEN, token)
+                                .path("/jshERP-boot").httpOnly(true).sameSite("Lax").build());
+                    }
+                    res.code = 200;
+                    res.data = data;
                 }
-                res.code = 200;
-                res.data = data;
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                res.code = 500;
+                res.data = "用户登录失败";
             }
-        } catch(Exception e){
-            logger.error(e.getMessage(), e);
-            res.code = 500;
-            res.data = "用户登录失败";
-        }
-        return res;
+            return res;
+        });
     }
 
     @PostMapping(value = "/weixinBind")
     @Operation(summary = "绑定微信")
-    public String weixinBind(@RequestBody JSONObject jsonObject,
-                             HttpServletRequest request)throws Exception {
+    public Mono<String> weixinBind(@RequestBody JSONObject jsonObject,
+                             ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String loginName = jsonObject.getString("loginName");
         String password = jsonObject.getString("password");
@@ -221,11 +244,13 @@ public class UserController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/getUserSession")
     @Operation(summary = "获取用户信息")
-    public BaseResponseInfo getSessionUser(HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getSessionUser(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Object> data = new HashMap<>();
@@ -241,30 +266,33 @@ public class UserController extends BaseController {
             res.data = "获取session失败";
         }
         return res;
+            });
     }
 
     @GetMapping(value = "/logout")
     @Operation(summary = "退出")
-    public BaseResponseInfo logout(HttpServletRequest request, HttpServletResponse response)throws Exception {
-        BaseResponseInfo res = new BaseResponseInfo();
-        try {
-            redisService.deleteObjectBySession(request,"userId");
-            redisService.deleteObjectBySession(request,"clientIp");
-            if (response != null) {
-                response.addHeader("Set-Cookie", "X-Access-Token=; Path=/jshERP-boot; Max-Age=0; HttpOnly; SameSite=Lax");
+    public Mono<BaseResponseInfo> logout(ServerWebExchange exchange) {
+        return ReactiveExecutor.call(exchange, () -> {
+            BaseResponseInfo res = new BaseResponseInfo();
+            try {
+                redisService.deleteObjectBySession(exchange.getRequest(), "userId");
+                redisService.deleteObjectBySession(exchange.getRequest(), "clientIp");
+                exchange.getResponse().addCookie(ResponseCookie.from(RedisService.ACCESS_TOKEN, "")
+                        .path("/jshERP-boot").maxAge(0).httpOnly(true).sameSite("Lax").build());
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                res.code = 500;
+                res.data = "退出失败";
             }
-        } catch(Exception e){
-            logger.error(e.getMessage(), e);
-            res.code = 500;
-            res.data = "退出失败";
-        }
-        return res;
+            return res;
+        });
     }
 
     @PostMapping(value = "/resetPwd")
     @Operation(summary = "重置密码")
-    public String resetPwd(@RequestBody JSONObject jsonObject,
-                                     HttpServletRequest request) throws Exception {
+    public Mono<String> resetPwd(@RequestBody JSONObject jsonObject,
+                                     ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         Long id = jsonObject.getLong("id");
@@ -275,11 +303,13 @@ public class UserController extends BaseController {
         } else {
             return returnJson(objectMap, ERROR, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @PutMapping(value = "/updatePwd")
     @Operation(summary = "更新密码")
-    public String updatePwd(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
+    public Mono<String> updatePwd(@RequestBody JSONObject jsonObject, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         User currentUser = userService.resolveCurrentUser(request);
         if (currentUser == null) {
             throw new BusinessRunTimeException(403, "无权限操作");
@@ -324,6 +354,7 @@ public class UserController extends BaseController {
             objectMap.put("status", flag);
             return returnJson(objectMap, ERROR, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -334,7 +365,8 @@ public class UserController extends BaseController {
      */
     @GetMapping(value = "/getUserList")
     @Operation(summary = "用户列表")
-    public JSONArray getUserList(HttpServletRequest request)throws Exception {
+    public Mono<JSONArray> getUserList(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONArray dataArray = new JSONArray();
         try {
             List<User> dataList = userService.getUser(request);
@@ -350,6 +382,7 @@ public class UserController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return dataArray;
+            });
     }
 
     /**
@@ -363,7 +396,8 @@ public class UserController extends BaseController {
     @PostMapping("/addUser")
     @Operation(summary = "新增用户")
     @ResponseBody
-    public Object addUser(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception{
+    public Mono<Object> addUser(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject result = ExceptionConstants.standardSuccess();
         User userInfo = userService.requireAdmin(request);
         Tenant tenant = userInfo.getTenantId() != null ? tenantService.getTenantByTenantId(userInfo.getTenantId()) : null;
@@ -376,6 +410,7 @@ public class UserController extends BaseController {
             userService.addUserAndOrgUserRel(ue, request);
         }
         return result;
+            });
     }
 
     /**
@@ -389,12 +424,14 @@ public class UserController extends BaseController {
     @PutMapping("/updateUser")
     @Operation(summary = "修改用户")
     @ResponseBody
-    public Object updateUser(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception{
+    public Mono<Object> updateUser(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         JSONObject result = ExceptionConstants.standardSuccess();
         UserEx ue= JSONObject.parseObject(obj.toJSONString(), UserEx.class);
         userService.updateUserAndOrgUserRel(ue, request);
         return result;
+            });
     }
 
     /**
@@ -405,8 +442,9 @@ public class UserController extends BaseController {
      */
     @PostMapping(value = "/registerUser")
     @Operation(summary = "注册用户")
-    public Object registerUser(@RequestBody UserEx ue,
-                               HttpServletRequest request)throws Exception{
+    public Mono<Object> registerUser(@RequestBody UserEx ue,
+                               ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         if (platformConfigService != null) {
             PlatformConfig registerConfig = platformConfigService.getPlatformConfigByKey("register_flag");
             if (registerConfig == null || !"1".equals(registerConfig.getPlatformValue())) {
@@ -427,6 +465,7 @@ public class UserController extends BaseController {
         userService.checkLoginName(ue); //检查登录名
         userService.registerUser(ue,manageRoleId,request);
         return result;
+            });
     }
 
     /**
@@ -451,7 +490,8 @@ public class UserController extends BaseController {
 
     @GetMapping(value = "/getCurrentPriceLimit")
     @Operation(summary = "查询当前用户的价格屏蔽")
-    public BaseResponseInfo getCurrentPriceLimit(HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getCurrentPriceLimit(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Object> data = new HashMap<>();
@@ -465,6 +505,7 @@ public class UserController extends BaseController {
             res.data = "获取session失败";
         }
         return res;
+            });
     }
 
     /**
@@ -474,7 +515,8 @@ public class UserController extends BaseController {
      */
     @GetMapping("/getRoleTypeByCurrentUser")
     @Operation(summary = "获取当前用户的角色类型")
-    public BaseResponseInfo getRoleTypeByCurrentUser(HttpServletRequest request) {
+    public Mono<BaseResponseInfo> getRoleTypeByCurrentUser(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Object> data = new HashMap<String, Object>();
@@ -489,6 +531,7 @@ public class UserController extends BaseController {
             res.data = "获取失败";
         }
         return res;
+            });
     }
 
     /**
@@ -498,7 +541,8 @@ public class UserController extends BaseController {
      */
     @GetMapping("/getUserBtnByCurrentUser")
     @Operation(summary = "获取当前用户的按钮权限")
-    public BaseResponseInfo getUserBtnByCurrentUser(HttpServletRequest request) {
+    public Mono<BaseResponseInfo> getUserBtnByCurrentUser(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Object> data = new HashMap<>();
@@ -516,6 +560,7 @@ public class UserController extends BaseController {
             res.data = "获取失败";
         }
         return res;
+            });
     }
 
     /**
@@ -527,8 +572,9 @@ public class UserController extends BaseController {
      */
     @GetMapping(value = "/getUserWithChecked")
     @Operation(summary = "获取对应的用户显示")
-    public JSONArray getUserWithChecked(@RequestParam("UBType") String type, @RequestParam("UBValue") String oneValue,
-                                  HttpServletRequest request) throws Exception{
+    public Mono<JSONArray> getUserWithChecked(@RequestParam("UBType") String type, @RequestParam("UBValue") String oneValue,
+                                  ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         JSONArray arr = new JSONArray();
         try {
@@ -567,6 +613,7 @@ public class UserController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return arr;
+            });
     }
 
     /**
@@ -576,25 +623,27 @@ public class UserController extends BaseController {
      */
     @GetMapping(value = "/randomImage")
     @Operation(summary = "获取随机校验码")
-    public BaseResponseInfo randomImage(HttpServletResponse response){
-        BaseResponseInfo res = new BaseResponseInfo();
-        try {
-            Map<String, Object> data = new HashMap<>();
-            String uuid = UUID.randomUUID().toString().replaceAll("-", "") + "";
-            String verifyKey = BusinessConstants.CAPTCHA_CODE_KEY + uuid;
-            String codeNum = Tools.getCharAndNum(4);
-            redisService.storageCaptchaObject(verifyKey, codeNum);
-            String base64 = RandImageUtil.generate(codeNum);
-            data.put("uuid", uuid);
-            data.put("base64", base64);
-            res.code = 200;
-            res.data = data;
-        } catch (Exception e) {
-            logger.error(e.getMessage(), e);
-            res.code = 500;
-            res.data = "获取失败";
-        }
-        return res;
+    public Mono<BaseResponseInfo> randomImage(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            BaseResponseInfo res = new BaseResponseInfo();
+            try {
+                Map<String, Object> data = new HashMap<>();
+                String uuid = UUID.randomUUID().toString().replaceAll("-", "");
+                String verifyKey = BusinessConstants.CAPTCHA_CODE_KEY + uuid;
+                String codeNum = Tools.getCharAndNum(4);
+                redisService.storageCaptchaObject(verifyKey, codeNum);
+                String base64 = RandImageUtil.generate(codeNum);
+                data.put("uuid", uuid);
+                data.put("base64", base64);
+                res.code = 200;
+                res.data = data;
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                res.code = 500;
+                res.data = "获取失败";
+            }
+            return res;
+        });
     }
 
     /**
@@ -605,8 +654,9 @@ public class UserController extends BaseController {
      */
     @PostMapping(value = "/batchSetStatus")
     @Operation(summary = "批量设置状态")
-    public String batchSetStatus(@RequestBody JSONObject jsonObject,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetStatus(@RequestBody JSONObject jsonObject,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Byte status = jsonObject.getByte("status");
         String ids = jsonObject.getString("ids");
@@ -617,6 +667,7 @@ public class UserController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -626,7 +677,8 @@ public class UserController extends BaseController {
      */
     @GetMapping(value = "/infoWithTenant")
     @Operation(summary = "获取当前用户的用户数量和租户信息")
-    public BaseResponseInfo infoWithTenant(HttpServletRequest request){
+    public Mono<BaseResponseInfo> infoWithTenant(ServerHttpRequest request){
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Object> data = new HashMap<>();
@@ -653,5 +705,6 @@ public class UserController extends BaseController {
             res.data = "获取失败";
         }
         return res;
+            });
     }
 }

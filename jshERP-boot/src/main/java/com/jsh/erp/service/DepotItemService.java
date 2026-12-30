@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.io.File;
 import java.math.BigDecimal;
 import java.util.*;
@@ -114,7 +114,7 @@ public class DepotItemService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertDepotItem(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertDepotItem(JSONObject obj, ServerHttpRequest request)throws Exception {
         DepotItem depotItem = JSONObject.parseObject(obj.toJSONString(), DepotItem.class);
         int result =0;
         try{
@@ -126,7 +126,7 @@ public class DepotItemService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateDepotItem(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateDepotItem(JSONObject obj, ServerHttpRequest request)throws Exception {
         DepotItem depotItem = JSONObject.parseObject(obj.toJSONString(), DepotItem.class);
         int result =0;
         try{
@@ -138,7 +138,7 @@ public class DepotItemService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteDepotItem(Long id, HttpServletRequest request)throws Exception {
+    public int deleteDepotItem(Long id, ServerHttpRequest request)throws Exception {
         int result =0;
         try{
             result=depotItemMapper.deleteByPrimaryKey(id);
@@ -149,7 +149,7 @@ public class DepotItemService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteDepotItem(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteDepotItem(String ids, ServerHttpRequest request)throws Exception {
         List<Long> idList = StringUtil.strToLongList(ids);
         DepotItemExample example = new DepotItemExample();
         example.createCriteria().andIdIn(idList);
@@ -407,7 +407,7 @@ public class DepotItemService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void saveDetials(String rows, Long headerId, String actionType, DepotHead preDepotHead, HttpServletRequest request) throws Exception{
+    public void saveDetials(String rows, Long headerId, String actionType, DepotHead preDepotHead, ServerHttpRequest request) throws Exception{
         //查询单据主表信息
         DepotHead depotHead =depotHeadMapper.selectByPrimaryKey(headerId);
         //删除序列号和回收序列号

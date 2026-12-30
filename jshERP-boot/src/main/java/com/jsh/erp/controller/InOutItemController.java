@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.base.BaseController;
@@ -16,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +43,9 @@ public class InOutItemController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         InOutItem inOutItem = inOutItemService.getInOutItem(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(inOutItem != null) {
@@ -48,56 +54,68 @@ public class InOutItemController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String name = StringUtil.getInfo(search, "name");
         String type = StringUtil.getInfo(search, "type");
         String remark = StringUtil.getInfo(search, "remark");
         List<InOutItem> list = inOutItemService.select(name, type, remark);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = inOutItemService.insertInOutItem(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = inOutItemService.updateInOutItem(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = inOutItemService.deleteInOutItem(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = inOutItemService.batchDeleteInOutItem(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/checkIsNameExist")
     @Operation(summary = "检查名称是否存在-后续废弃")
-    public String checkIsNameExist(@RequestParam Long id,
+    public Mono<String> checkIsNameExist(@RequestParam Long id,
                                    @RequestParam(value ="name", required = false) String name,
-                                   HttpServletRequest request)throws Exception {
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int exist = inOutItemService.checkIsNameExist(id, name);
         if(exist > 0) {
@@ -106,6 +124,7 @@ public class InOutItemController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -115,7 +134,8 @@ public class InOutItemController extends BaseController {
      */
     @GetMapping(value = "/findBySelect")
     @Operation(summary = "查找收支项目信息")
-    public String findBySelect(@RequestParam("type") String type, HttpServletRequest request) throws Exception{
+    public Mono<String> findBySelect(@RequestParam("type") String type, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String res = null;
         try {
             List<InOutItem> dataList = inOutItemService.findBySelect(type);
@@ -136,6 +156,7 @@ public class InOutItemController extends BaseController {
             res = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -146,8 +167,9 @@ public class InOutItemController extends BaseController {
      */
     @PostMapping(value = "/batchSetStatus")
     @Operation(summary = "批量设置状态")
-    public String batchSetStatus(@RequestBody JSONObject jsonObject,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetStatus(@RequestBody JSONObject jsonObject,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Boolean status = jsonObject.getBoolean("status");
         String ids = jsonObject.getString("ids");
         Map<String, Object> objectMap = new HashMap<>();
@@ -157,5 +179,6 @@ public class InOutItemController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 }

@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.base.BaseController;
@@ -21,7 +27,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,8 +55,9 @@ public class RoleController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         User currentUser = userService.requireAdmin(request);
         Role role = roleService.getRole(id);
         Map<String, Object> objectMap = new HashMap<>();
@@ -65,59 +71,71 @@ public class RoleController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         String name = StringUtil.getInfo(search, "name");
         String description = StringUtil.getInfo(search, "description");
         List<RoleEx> list = roleService.select(name, description);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int insert = roleService.insertRole(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int update = roleService.updateRole(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int delete = roleService.deleteRole(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int delete = roleService.batchDeleteRole(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/checkIsNameExist")
     @Operation(summary = "检查名称是否存在")
-    public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
-                                   HttpServletRequest request)throws Exception {
+    public Mono<String> checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
         int exist = roleService.checkIsNameExist(id, name);
@@ -127,6 +145,7 @@ public class RoleController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -136,8 +155,9 @@ public class RoleController extends BaseController {
      */
     @GetMapping(value = "/findUserRole")
     @Operation(summary = "查询用户的角色")
-    public JSONArray findUserRole(@RequestParam("UBType") String type, @RequestParam("UBKeyId") String keyId,
-                                  HttpServletRequest request)throws Exception {
+    public Mono<JSONArray> findUserRole(@RequestParam("UBType") String type, @RequestParam("UBKeyId") String keyId,
+                                  ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         User currentUser = userService.requireAdmin(request);
         JSONArray arr = new JSONArray();
         try {
@@ -167,23 +187,28 @@ public class RoleController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return arr;
+            });
     }
 
     @GetMapping(value = "/allList")
     @Operation(summary = "查询全部角色列表")
-    public List<Role> allList(HttpServletRequest request)throws Exception {
+    public Mono<List<Role>> allList(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         return roleService.allList();
+            });
     }
 
     @GetMapping(value = "/tenantRoleList")
     @Operation(summary = "查询租户角色列表")
-    public List<Role> tenantRoleList(HttpServletRequest request)throws Exception {
+    public Mono<List<Role>> tenantRoleList(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         User currentUser = userService.requireAdmin(request);
         if (!userService.isSuperAdmin(currentUser)) {
             throw new BusinessRunTimeException(403, "无权限操作");
         }
         return roleService.tenantRoleList();
+            });
     }
 
     /**
@@ -194,8 +219,9 @@ public class RoleController extends BaseController {
      */
     @PostMapping(value = "/batchSetStatus")
     @Operation(summary = "批量设置状态")
-    public String batchSetStatus(@RequestBody JSONObject jsonObject,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetStatus(@RequestBody JSONObject jsonObject,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         userService.requireAdmin(request);
         Boolean status = jsonObject.getBoolean("status");
         String ids = jsonObject.getString("ids");
@@ -206,5 +232,6 @@ public class RoleController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 }

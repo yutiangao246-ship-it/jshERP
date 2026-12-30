@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import jakarta.mail.*;
 import jakarta.mail.internet.*;
 import java.util.Arrays;
@@ -101,7 +101,7 @@ public class PlatformConfigService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertPlatformConfig(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int insertPlatformConfig(JSONObject obj, ServerHttpRequest request) throws Exception{
         PlatformConfig platformConfig = JSONObject.parseObject(obj.toJSONString(), PlatformConfig.class);
         int result=0;
         try{
@@ -115,7 +115,7 @@ public class PlatformConfigService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updatePlatformConfig(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updatePlatformConfig(JSONObject obj, ServerHttpRequest request) throws Exception{
         PlatformConfig platformConfig = JSONObject.parseObject(obj.toJSONString(), PlatformConfig.class);
         int result=0;
         try{
@@ -129,7 +129,7 @@ public class PlatformConfigService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deletePlatformConfig(Long id, HttpServletRequest request)throws Exception {
+    public int deletePlatformConfig(Long id, ServerHttpRequest request)throws Exception {
         int result=0;
         try{
             if(BusinessConstants.DEFAULT_MANAGER.equals(userService.getCurrentUser().getLoginName())) {
@@ -142,7 +142,7 @@ public class PlatformConfigService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeletePlatformConfig(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeletePlatformConfig(String ids, ServerHttpRequest request)throws Exception {
         List<Long> idList = StringUtil.strToLongList(ids);
         PlatformConfigExample example = new PlatformConfigExample();
         example.createCriteria().andIdIn(idList);

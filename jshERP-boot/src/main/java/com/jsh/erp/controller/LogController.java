@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.base.BaseController;
 import com.jsh.erp.base.TableDataInfo;
@@ -16,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +44,9 @@ public class LogController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Log log = logService.getLog(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(log != null) {
@@ -49,12 +55,14 @@ public class LogController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String operation = StringUtil.getInfo(search, "operation");
         String userInfo = StringUtil.getInfo(search, "userInfo");
         String clientIp = StringUtil.getInfo(search, "clientIp");
@@ -65,37 +73,46 @@ public class LogController extends BaseController {
         String content = StringUtil.getInfo(search, "content");
         List<LogVo4List> list = logService.select(operation, userInfo, clientIp, tenantLoginName, tenantType, beginTime, endTime, content);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<String, Object>();
         int insert = logService.insertLog(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = logService.updateLog(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = logService.deleteLog(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = logService.batchDeleteLog(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 }

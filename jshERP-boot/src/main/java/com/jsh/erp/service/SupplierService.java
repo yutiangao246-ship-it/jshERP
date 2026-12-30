@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
@@ -17,12 +19,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
-import org.springframework.web.multipart.MultipartFile;
+import com.jsh.erp.reactive.UploadedFile;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.io.File;
 import java.math.BigDecimal;
 import java.util.*;
@@ -149,7 +149,7 @@ public class SupplierService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertSupplier(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertSupplier(JSONObject obj, ServerHttpRequest request)throws Exception {
         Supplier supplier = JSONObject.parseObject(obj.toJSONString(), Supplier.class);
         int result=0;
         try{
@@ -170,7 +170,7 @@ public class SupplierService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateSupplier(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateSupplier(JSONObject obj, ServerHttpRequest request)throws Exception {
         Supplier supplier = JSONObject.parseObject(obj.toJSONString(), Supplier.class);
         if(supplier.getBeginNeedPay() == null) {
             supplier.setBeginNeedPay(BigDecimal.ZERO);
@@ -190,12 +190,12 @@ public class SupplierService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteSupplier(Long id, HttpServletRequest request)throws Exception {
+    public int deleteSupplier(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteSupplierByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteSupplier(String ids, HttpServletRequest request) throws Exception{
+    public int batchDeleteSupplier(String ids, ServerHttpRequest request) throws Exception{
         return batchDeleteSupplierByIds(ids);
     }
 
@@ -237,7 +237,7 @@ public class SupplierService {
             sb.append("[").append(supplier.getSupplier()).append("]");
         }
         logService.insertLog("商家", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         User userInfo=userService.getCurrentUser();
         //校验通过执行删除操作
         try{
@@ -374,7 +374,7 @@ public class SupplierService {
     public int batchSetStatus(Boolean status, String ids)throws Exception {
         logService.insertLog("商家",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ENABLED).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         List<Long> supplierIds = StringUtil.strToLongList(ids);
         Supplier supplier = new Supplier();
         supplier.setEnabled(status);
@@ -440,7 +440,7 @@ public class SupplierService {
      * 校验文件格式
      * @param file
      */
-    public void checkFileExt(MultipartFile file) {
+    public void checkFileExt(UploadedFile file) {
         //文件扩展名只能为xls
         String fileName = file.getOriginalFilename();
         if(StringUtil.isNotEmpty(fileName)) {
@@ -453,7 +453,7 @@ public class SupplierService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void importVendor(MultipartFile file, HttpServletRequest request) throws Exception{
+    public void importVendor(UploadedFile file, ServerHttpRequest request) throws Exception{
         String type = "供应商";
         User userInfo = userService.getCurrentUser();
         Workbook workbook = Workbook.getWorkbook(file.getInputStream());
@@ -489,7 +489,7 @@ public class SupplierService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void importCustomer(MultipartFile file, HttpServletRequest request) throws Exception{
+    public void importCustomer(UploadedFile file, ServerHttpRequest request) throws Exception{
         String type = "客户";
         User userInfo = userService.getCurrentUser();
         Workbook workbook = Workbook.getWorkbook(file.getInputStream());
@@ -525,7 +525,7 @@ public class SupplierService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void importMember(MultipartFile file, HttpServletRequest request) throws Exception{
+    public void importMember(UploadedFile file, ServerHttpRequest request) throws Exception{
         String type = "会员";
         User userInfo = userService.getCurrentUser();
         Workbook workbook = Workbook.getWorkbook(file.getInputStream());
@@ -554,10 +554,10 @@ public class SupplierService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public BaseResponseInfo importExcel(List<Supplier> mList, String type, HttpServletRequest request) throws Exception {
+    public BaseResponseInfo importExcel(List<Supplier> mList, String type, ServerHttpRequest request) throws Exception {
         logService.insertLog(type,
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_IMPORT).append(mList.size()).append(BusinessConstants.LOG_DATA_UNIT).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         BaseResponseInfo info = new BaseResponseInfo();
         Map<String, Object> data = new HashMap<>();
         try {
@@ -667,7 +667,7 @@ public class SupplierService {
      * @param supplier
      * @throws Exception
      */
-    private void setUserCustomerPermission(HttpServletRequest request, Supplier supplier) throws Exception {
+    private void setUserCustomerPermission(ServerHttpRequest request, Supplier supplier) throws Exception {
         if("客户".equals(supplier.getType())) {
             User user = userService.getCurrentUser();
             Supplier sInfo = supplierMapperEx.getSupplierByNameAndType(supplier.getSupplier(), supplier.getType());

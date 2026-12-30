@@ -15,7 +15,9 @@ import jxl.write.WritableFont;
 import jxl.write.WritableSheet;
 import jxl.write.WritableWorkbook;
 
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 @Slf4j
 public class ExcelUtils {
@@ -229,20 +231,21 @@ public class ExcelUtils {
 		return rows;
 	}
 
-	public static void downloadExcel(File excelFile, String fileName, HttpServletResponse response) throws Exception{
-		response.setContentType("application/octet-stream");
-		fileName = new String(fileName.getBytes("gbk"),"ISO8859_1");
-		response.setHeader("Content-Disposition", "attachment;filename=\"" + fileName + ".xls" + "\"");
-		FileInputStream fis = new FileInputStream(excelFile);
-		OutputStream out = response.getOutputStream();
-
-		int SIZE = 1024 * 1024;
-		byte[] bytes = new byte[SIZE];
-		int LENGTH = -1;
-		while((LENGTH = fis.read(bytes)) != -1){
-			out.write(bytes,0,LENGTH);
+	public static ResponseEntity<byte[]> toDownloadResponse(File excelFile, String fileName) throws Exception {
+		String encodedName = new String(fileName.getBytes("gbk"), "ISO8859_1");
+		byte[] content;
+		try (FileInputStream fis = new FileInputStream(excelFile);
+			 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+			byte[] buffer = new byte[8192];
+			int len;
+			while ((len = fis.read(buffer)) != -1) {
+				bos.write(buffer, 0, len);
+			}
+			content = bos.toByteArray();
 		}
-		out.flush();
-		fis.close();
+		return ResponseEntity.ok()
+				.contentType(MediaType.APPLICATION_OCTET_STREAM)
+				.header(HttpHeaders.CONTENT_DISPOSITION, "attachment;filename=\"" + encodedName + ".xls\"")
+				.body(content);
 	}
 }

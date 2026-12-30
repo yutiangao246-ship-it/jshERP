@@ -1,7 +1,7 @@
 package com.jsh.erp.utils;
 
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.util.StringUtils;
-import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.math.BigInteger;
@@ -366,10 +366,13 @@ public class Tools {
      * @param request
      * @return ip
      */
-    public static String getLocalIp(HttpServletRequest request) {
+    public static String getLocalIp(ServerHttpRequest request) {
+        if (request == null) {
+            return "";
+        }
         String remoteAddr = getIpAddr(request);
-        String forwarded = request.getHeader("X-Forwarded-For");
-        String realIp = request.getHeader("X-Real-IP");
+        String forwarded = request.getHeaders().getFirst("X-Forwarded-For");
+        String realIp = request.getHeaders().getFirst("X-Real-IP");
 
         String ip = null;
         if (realIp == null) {
@@ -390,23 +393,16 @@ public class Tools {
         }
         return ip;
     }
-    /**
-     * 获取访问者IP
-     *
-     * 在一般情况下使用Request.getRemoteAddr()即可，但是经过nginx等反向代理软件后，这个方法会失效。
-     *
-     * 本方法先从Header中获取X-Real-IP，如果不存在再从X-Forwarded-For获得第一个IP(用,分割)，
-     * 如果还不存在则调用Request .getRemoteAddr()。
-     *
-     * @param request
-     * @return
-     */
-    public static String getIpAddr(HttpServletRequest request) {
-        String ip = request.getHeader("X-Real-IP");
+
+    public static String getIpAddr(ServerHttpRequest request) {
+        if (request == null) {
+            return "";
+        }
+        String ip = request.getHeaders().getFirst("X-Real-IP");
         if (!StringUtils.isEmpty(ip) && !"unknown".equalsIgnoreCase(ip)) {
             return ip;
         }
-        ip = request.getHeader("X-Forwarded-For");
+        ip = request.getHeaders().getFirst("X-Forwarded-For");
         if (!StringUtils.isEmpty(ip) && !"unknown".equalsIgnoreCase(ip)) {
             // 多次反向代理后会有多个IP值，第一个为真实IP。
             int index = ip.indexOf(',');
@@ -416,7 +412,10 @@ public class Tools {
                 return ip;
             }
         } else {
-            return request.getRemoteAddr();
+            if (request.getRemoteAddress() != null && request.getRemoteAddress().getAddress() != null) {
+                return request.getRemoteAddress().getAddress().getHostAddress();
+            }
+            return "";
         }
     }
 

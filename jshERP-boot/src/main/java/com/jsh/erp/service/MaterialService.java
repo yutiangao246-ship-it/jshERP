@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -19,13 +21,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
-import org.springframework.web.multipart.MultipartFile;
+import com.jsh.erp.reactive.UploadedFile;
+import org.springframework.http.ResponseEntity;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.io.File;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -159,7 +159,7 @@ public class MaterialService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertMaterial(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertMaterial(JSONObject obj, ServerHttpRequest request)throws Exception {
         Material m = JSONObject.parseObject(obj.toJSONString(), Material.class);
         m.setEnabled(true);
         //构造多属性数组字符串
@@ -206,7 +206,7 @@ public class MaterialService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateMaterial(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateMaterial(JSONObject obj, ServerHttpRequest request) throws Exception{
         Material material = JSONObject.parseObject(obj.toJSONString(), Material.class);
         //构造多属性数组字符串
         material.setAttribute(parseAttributeBySku(obj));
@@ -259,12 +259,12 @@ public class MaterialService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteMaterial(Long id, HttpServletRequest request)throws Exception {
+    public int deleteMaterial(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteMaterialByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteMaterial(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteMaterial(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteMaterialByIds(ids);
     }
 
@@ -297,7 +297,7 @@ public class MaterialService {
             }
         }
         logService.insertLog("商品", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         User userInfo=userService.getCurrentUser();
         //校验通过执行删除操作
         try{
@@ -336,7 +336,7 @@ public class MaterialService {
     public int batchSetStatus(Boolean status, String ids)throws Exception {
         logService.insertLog("商品",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_EDIT).append(ids).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         List<Long> materialIds = StringUtil.strToLongList(ids);
         Material material = new Material();
         material.setEnabled(status);
@@ -484,9 +484,9 @@ public class MaterialService {
         return result;
     }
 
-    public void exportExcel(String categoryId, String materialParam, String color, String materialOther, String weight,
+    public ResponseEntity<byte[]> exportExcel(String categoryId, String materialParam, String color, String materialOther, String weight,
                                              String expiryNum, String enabled, String enableSerialNumber, String enableBatchNumber,
-                                             String remark, String mpList, HttpServletResponse response)throws Exception {
+                                             String remark, String mpList)throws Exception {
         String title = "商品信息";
         List<Long> idList = new ArrayList<>();
         if(StringUtil.isNotEmpty(categoryId)){
@@ -497,8 +497,7 @@ public class MaterialService {
                 enableBatchNumber, remark, idList);
         if (null != dataList && dataList.size() > EXPORT_LIMIT) {
             File file = ExcelUtils.exportObjectsOneSheet(fileExportTmp, title, "单次导出条数超出限制（1万条）", new String[0], title, new ArrayList<>());
-            ExcelUtils.downloadExcel(file, file.getName(), response);
-            return;
+            return ExcelUtils.toDownloadResponse(file, file.getName());
         }
         //查询商品副条码相关列表
         Map<Long, MaterialExtend> otherMaterialMap = new HashMap<>();
@@ -573,11 +572,11 @@ public class MaterialService {
             }
         }
         File file = ExcelUtils.exportObjectsOneSheet(fileExportTmp, title, "*导入时本行内容请勿删除，切记！", names, title, objects);
-        ExcelUtils.downloadExcel(file, file.getName(), response);
+        return ExcelUtils.toDownloadResponse(file, file.getName());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public BaseResponseInfo importExcel(MultipartFile file, HttpServletRequest request) throws Exception {
+    public BaseResponseInfo importExcel(UploadedFile file, ServerHttpRequest request) throws Exception {
         BaseResponseInfo info = new BaseResponseInfo();
         try {
             Long beginTime = System.currentTimeMillis();
@@ -860,7 +859,7 @@ public class MaterialService {
             }
             logService.insertLog("商品",
                     new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_IMPORT).append(mList.size()).append(BusinessConstants.LOG_DATA_UNIT).toString(),
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
             Long endTime = System.currentTimeMillis();
             logger.info("导入耗时：{}", endTime-beginTime);
             info.code = 200;
@@ -1380,7 +1379,7 @@ public class MaterialService {
 
     public List<MaterialVo4Unit> getListWithStock(String priceLimit, List<Long> depotList, List<Long> idList, String position, String materialParam,
                                                   Boolean moveAvgPriceFlag, Integer zeroStock, String column, String order,
-                                                  Integer offset, Integer rows, HttpServletRequest request) throws Exception {
+                                                  Integer offset, Integer rows, ServerHttpRequest request) throws Exception {
         Map<Long, BigDecimal> initialStockMap = new HashMap<>();
         List<MaterialInitialStockWithMaterial> initialStockList = getInitialStockWithMaterial(depotList);
         for (MaterialInitialStockWithMaterial mism: initialStockList) {
@@ -1409,7 +1408,7 @@ public class MaterialService {
         return materialMapperEx.getListWithStockCount(depotList, idList, position, materialParam, zeroStock);
     }
 
-    public MaterialVo4Unit getTotalStockAndPrice(String priceLimit, List<Long> depotList, List<Long> idList, String position, String materialParam, HttpServletRequest request) throws Exception {
+    public MaterialVo4Unit getTotalStockAndPrice(String priceLimit, List<Long> depotList, List<Long> idList, String position, String materialParam, ServerHttpRequest request) throws Exception {
         MaterialVo4Unit res = materialMapperEx.getTotalStockAndPrice(depotList, idList, position, materialParam);
         res.setCurrentStockMovePrice(roleService.parseStockPriceByLimit(res.getCurrentStockMovePrice(), priceLimit, request));
         res.setCurrentStockPrice(roleService.parseStockPriceByLimit(res.getCurrentStockPrice(), priceLimit, request));
@@ -1523,7 +1522,7 @@ public class MaterialService {
         }
     }
 
-    public List<MaterialDepotStock> getMaterialDepotStock(String depotIds, Long mId, HttpServletRequest request) throws Exception {
+    public List<MaterialDepotStock> getMaterialDepotStock(String depotIds, Long mId, ServerHttpRequest request) throws Exception {
         String[] depotIdArr = null;
         if(StringUtil.isNotEmpty(depotIds)) {
             depotIdArr = depotIds.split(",");

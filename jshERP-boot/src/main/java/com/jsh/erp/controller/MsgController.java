@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.base.BaseController;
 import com.jsh.erp.base.TableDataInfo;
@@ -17,7 +23,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +44,9 @@ public class MsgController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Msg msg = msgService.getMsg(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(msg != null) {
@@ -49,53 +55,65 @@ public class MsgController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String name = StringUtil.getInfo(search, "name");
         List<MsgEx> list = msgService.select(name);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = msgService.insertMsg(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = msgService.updateMsg(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = msgService.deleteMsg(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = msgService.batchDeleteMsg(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/checkIsNameExist")
     @Operation(summary = "检查名称是否存在")
-    public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
-                                   HttpServletRequest request)throws Exception {
+    public Mono<String> checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int exist = msgService.checkIsNameExist(id, name);
         if(exist > 0) {
@@ -104,6 +122,7 @@ public class MsgController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -115,8 +134,9 @@ public class MsgController extends BaseController {
      */
     @GetMapping("/getMsgByStatus")
     @Operation(summary = "根据状态查询消息")
-    public BaseResponseInfo getMsgByStatus(@RequestParam("status") String status,
-                                           HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getMsgByStatus(@RequestParam("status") String status,
+                                           ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             List<MsgEx> list = msgService.getMsgByStatus(status);
@@ -128,6 +148,7 @@ public class MsgController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -139,8 +160,9 @@ public class MsgController extends BaseController {
      */
     @PostMapping("/batchUpdateStatus")
     @Operation(summary = "批量更新状态")
-    public BaseResponseInfo batchUpdateStatus(@RequestBody JSONObject jsonObject,
-                                              HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> batchUpdateStatus(@RequestBody JSONObject jsonObject,
+                                              ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             String ids = jsonObject.getString("ids");
@@ -154,6 +176,7 @@ public class MsgController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -165,8 +188,9 @@ public class MsgController extends BaseController {
      */
     @GetMapping("/getMsgCountByStatus")
     @Operation(summary = "根据状态查询数量")
-    public BaseResponseInfo getMsgCountByStatus(@RequestParam("status") String status,
-                                                HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getMsgCountByStatus(@RequestParam("status") String status,
+                                                ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Long> map = new HashMap<String, Long>();
@@ -180,6 +204,7 @@ public class MsgController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -191,8 +216,9 @@ public class MsgController extends BaseController {
      */
     @GetMapping("/getMsgCountByType")
     @Operation(summary = "根据类型查询数量")
-    public BaseResponseInfo getMsgCountByType(@RequestParam("type") String type,
-                                                HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getMsgCountByType(@RequestParam("type") String type,
+                                                ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Integer> map = new HashMap<>();
@@ -206,6 +232,7 @@ public class MsgController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -216,7 +243,8 @@ public class MsgController extends BaseController {
      */
     @PostMapping("/readAllMsg")
     @Operation(summary = "全部设置未已读")
-    public BaseResponseInfo readAllMsg(HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> readAllMsg(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             msgService.readAllMsg();
@@ -228,5 +256,6 @@ public class MsgController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 }

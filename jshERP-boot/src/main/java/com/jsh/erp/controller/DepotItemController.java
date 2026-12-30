@@ -24,11 +24,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+import com.jsh.erp.reactive.ReactiveExecutor;
+import com.jsh.erp.reactive.UploadedFile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.multipart.FilePart;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import reactor.core.publisher.Mono;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -82,18 +85,22 @@ public class DepotItemController {
      */
     @GetMapping(value = "/findDetailByDepotIdsAndMaterialId")
     @Operation(summary = "根据仓库和商品查询单据列表")
-    public String findDetailByDepotIdsAndMaterialId(
+    public Mono<String> findDetailByDepotIdsAndMaterialId(
             @RequestParam(value = Constants.PAGE_SIZE, required = false) Integer pageSize,
             @RequestParam(value = Constants.CURRENT_PAGE, required = false) Integer currentPage,
             @RequestParam(value = "depotIds",required = false) String depotIds,
             @RequestParam(value = "sku",required = false) String sku,
             @RequestParam(value = "batchNumber",required = false) String batchNumber,
             @RequestParam(value = "number",required = false) String number,
-            @RequestParam(value = "beginTime",required = false) String beginTime,
-            @RequestParam(value = "endTime",required = false) String endTime,
+            @RequestParam(value = "beginTime",required = false) String _beginTimeParam,
+            @RequestParam(value = "endTime",required = false) String _endTimeParam,
             @RequestParam(value = "stockPriceFlag",required = false, defaultValue = "false") Boolean stockPriceFlag,
             @RequestParam("materialId") Long mId,
-            HttpServletRequest request)throws Exception {
+            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         Map<String, Object> objectMap = new HashMap<>();
         if(StringUtil.isNotEmpty(beginTime)) {
             beginTime = beginTime + BusinessConstants.DAY_FIRST_TIME;
@@ -140,6 +147,7 @@ public class DepotItemController {
         objectMap.put("total", depotItemService.findDetailByDepotIdsAndMaterialIdCount(depotIds, forceFlag, inOutManageFlag, sku,
                 batchNumber, StringUtil.toNull(number), beginTime, endTime, mId));
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -150,7 +158,7 @@ public class DepotItemController {
      */
     @GetMapping(value = "/exportDetailByDepotIdsAndMaterialId")
     @Operation(summary = "根据仓库和商品查询单据列表-导出含成本价的列表")
-    public void exportDetailByDepotIdsAndMaterialId(
+    public Mono<ResponseEntity<byte[]>> exportDetailByDepotIdsAndMaterialId(
             @RequestParam(value = "depotIds",required = false) String depotIds,
             @RequestParam(value = "sku",required = false) String sku,
             @RequestParam(value = "batchNumber",required = false) String batchNumber,
@@ -159,29 +167,26 @@ public class DepotItemController {
             @RequestParam(value = "endTime",required = false) String endTime,
             @RequestParam(value = "stockPriceFlag",required = false, defaultValue = "false") Boolean stockPriceFlag,
             @RequestParam("materialId") Long mId,
-            HttpServletRequest request, HttpServletResponse response)throws Exception {
-        try {
-            if(StringUtil.isNotEmpty(beginTime)) {
-                beginTime = beginTime + BusinessConstants.DAY_FIRST_TIME;
+            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            try {
+                String bt = StringUtil.isNotEmpty(beginTime) ? beginTime + BusinessConstants.DAY_FIRST_TIME : beginTime;
+                String et = StringUtil.isNotEmpty(endTime) ? endTime + BusinessConstants.DAY_LAST_TIME : endTime;
+                Boolean forceFlag = systemConfigService.getForceApprovalFlag();
+                Boolean inOutManageFlag = systemConfigService.getInOutManageFlag();
+                if (stockPriceFlag != null && stockPriceFlag) {
+                    inOutManageFlag = false;
+                }
+                List<DepotItemVo4DetailByTypeAndMId> list = depotItemService.findDetailByDepotIdsAndMaterialIdList(depotIds, forceFlag, inOutManageFlag, sku,
+                        batchNumber, StringUtil.toNull(number), bt, et, mId, null, null);
+                List<DepotItemVo4DetailWithCurrentUnitPrice> currentUnitPriceList = depotItemService.findDetailWithCurrentUnitPrice(list, mId);
+                File file = depotItemService.exportDetailByDepotIdsAndMaterialId(currentUnitPriceList);
+                return ExcelUtils.toDownloadResponse(file, file.getName());
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                return ResponseEntity.internalServerError().<byte[]>build();
             }
-            if(StringUtil.isNotEmpty(endTime)) {
-                endTime = endTime + BusinessConstants.DAY_LAST_TIME;
-            }
-            Boolean forceFlag = systemConfigService.getForceApprovalFlag();
-            Boolean inOutManageFlag = systemConfigService.getInOutManageFlag();
-            if(stockPriceFlag!=null && stockPriceFlag) {
-                //此处针对开启了出入库管理开关，用于查询成本价的明细，不然会导致查询不到销售相关的单据
-                inOutManageFlag = false;
-            }
-            List<DepotItemVo4DetailByTypeAndMId> list = depotItemService.findDetailByDepotIdsAndMaterialIdList(depotIds, forceFlag, inOutManageFlag, sku,
-                    batchNumber, StringUtil.toNull(number), beginTime, endTime, mId, null, null);
-            //给列表里面加上成本价
-            List<DepotItemVo4DetailWithCurrentUnitPrice> currentUnitPriceList = depotItemService.findDetailWithCurrentUnitPrice(list, mId);
-            File file = depotItemService.exportDetailByDepotIdsAndMaterialId(currentUnitPriceList);
-            ExcelUtils.downloadExcel(file, file.getName(), response);
-        } catch (Exception e) {
-            logger.error(e.getMessage(), e);
-        }
+        });
     }
 
     /**
@@ -194,10 +199,11 @@ public class DepotItemController {
      */
     @GetMapping(value = "/findStockByDepotAndBarCode")
     @Operation(summary = "根据商品条码和仓库id查询库存数量")
-    public BaseResponseInfo findStockByDepotAndBarCode(
+    public Mono<BaseResponseInfo> findStockByDepotAndBarCode(
             @RequestParam(value = "depotId",required = false) Long depotId,
             @RequestParam("barCode") String barCode,
-            HttpServletRequest request) throws Exception{
+            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         try {
@@ -225,6 +231,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -237,11 +244,12 @@ public class DepotItemController {
      */
     @GetMapping(value = "/getDetailList")
     @Operation(summary = "单据明细列表")
-    public BaseResponseInfo getDetailList(@RequestParam("headerId") Long headerId,
+    public Mono<BaseResponseInfo> getDetailList(@RequestParam("headerId") Long headerId,
                               @RequestParam(value = "mpList", required = false) String mpList,
                               @RequestParam(value = "linkType", required = false) String linkType,
                               @RequestParam(value = "isReadOnly", required = false) String isReadOnly,
-                              HttpServletRequest request)throws Exception {
+                              ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Long userId = userService.getUserId(request);
@@ -377,6 +385,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -394,15 +403,19 @@ public class DepotItemController {
      */
     @GetMapping(value = "/getInOutStock")
     @Operation(summary = "进销存统计查询")
-    public BaseResponseInfo getInOutStock(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> getInOutStock(@RequestParam("currentPage") Integer currentPage,
                                       @RequestParam("pageSize") Integer pageSize,
                                       @RequestParam(value = "depotIds",required = false) String depotIds,
                                       @RequestParam(value = "categoryId", required = false) Long categoryId,
-                                      @RequestParam("beginTime") String beginTime,
-                                      @RequestParam("endTime") String endTime,
+                                      @RequestParam("beginTime") String _beginTimeParam,
+                                      @RequestParam("endTime") String _endTimeParam,
                                       @RequestParam("materialParam") String materialParam,
                                       @RequestParam(value = "mpList", required = false) String mpList,
-                                      HttpServletRequest request)throws Exception {
+                                      ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<>();
         try {
@@ -481,6 +494,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -493,11 +507,14 @@ public class DepotItemController {
      */
     @GetMapping(value = "/getInOutStockCountMoney")
     @Operation(summary = "进销存统计总计金额")
-    public BaseResponseInfo getInOutStockCountMoney(@RequestParam(value = "depotIds",required = false) String depotIds,
+    public Mono<BaseResponseInfo> getInOutStockCountMoney(@RequestParam(value = "depotIds",required = false) String depotIds,
                                             @RequestParam(value = "categoryId", required = false) Long categoryId,
-                                            @RequestParam("endTime") String endTime,
+                                            @RequestParam("endTime") String _endTimeParam,
                                             @RequestParam("materialParam") String materialParam,
-                                            HttpServletRequest request) throws Exception{
+                                            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<>();
         try {
@@ -551,6 +568,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
 
@@ -562,13 +580,17 @@ public class DepotItemController {
      */
     @GetMapping(value = "/getMaterialDepotStockByParam")
     @Operation(summary = "根据仓库和商品查询库存分布情况-带时间段参数")
-    public String getMaterialDepotStockByParam(
+    public Mono<String> getMaterialDepotStockByParam(
             @RequestParam(value = "depotIds",required = false) String depotIds,
             @RequestParam("materialId") Long mId,
             @RequestParam(value = "unitPrice", required = false) BigDecimal unitPrice,
-            @RequestParam("beginTime") String beginTime,
-            @RequestParam("endTime") String endTime,
-            HttpServletRequest request)throws Exception {
+            @RequestParam("beginTime") String _beginTimeParam,
+            @RequestParam("endTime") String _endTimeParam,
+            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         Map<String, Object> objectMap = new HashMap<>();
         beginTime = Tools.parseDayToTime(beginTime, BusinessConstants.DAY_FIRST_TIME);
         endTime = Tools.parseDayToTime(endTime,BusinessConstants.DAY_LAST_TIME);
@@ -612,6 +634,7 @@ public class DepotItemController {
         objectMap.put("rows", list);
         objectMap.put("total", list.size());
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     private List<Long> parseListByDepotIds(@RequestParam("depotIds") String depotIds) throws Exception {
@@ -647,17 +670,21 @@ public class DepotItemController {
      */
     @GetMapping(value = "/buyIn")
     @Operation(summary = "采购统计")
-    public BaseResponseInfo buyIn(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> buyIn(@RequestParam("currentPage") Integer currentPage,
                                   @RequestParam("pageSize") Integer pageSize,
-                                  @RequestParam("beginTime") String beginTime,
-                                  @RequestParam("endTime") String endTime,
+                                  @RequestParam("beginTime") String _beginTimeParam,
+                                  @RequestParam("endTime") String _endTimeParam,
                                   @RequestParam(value = "organId", required = false) Long organId,
                                   @RequestParam(value = "depotId", required = false) Long depotId,
                                   @RequestParam(value = "categoryId", required = false) Long categoryId,
                                   @RequestParam(value = "organizationId", required = false) Long organizationId,
                                   @RequestParam("materialParam") String materialParam,
                                   @RequestParam(value = "mpList",required = false) String mpList,
-                                  HttpServletRequest request)throws Exception {
+                                  ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         beginTime = Tools.parseDayToTime(beginTime, BusinessConstants.DAY_FIRST_TIME);
@@ -725,6 +752,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -740,17 +768,21 @@ public class DepotItemController {
      */
     @GetMapping(value = "/retailOut")
     @Operation(summary = "零售统计")
-    public BaseResponseInfo retailOut(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> retailOut(@RequestParam("currentPage") Integer currentPage,
                                       @RequestParam("pageSize") Integer pageSize,
-                                      @RequestParam("beginTime") String beginTime,
-                                      @RequestParam("endTime") String endTime,
+                                      @RequestParam("beginTime") String _beginTimeParam,
+                                      @RequestParam("endTime") String _endTimeParam,
                                       @RequestParam(value = "organId", required = false) Long organId,
                                       @RequestParam(value = "depotId", required = false) Long depotId,
                                       @RequestParam(value = "categoryId", required = false) Long categoryId,
                                       @RequestParam(value = "organizationId", required = false) Long organizationId,
                                       @RequestParam("materialParam") String materialParam,
                                       @RequestParam(value = "mpList", required = false) String mpList,
-                                      HttpServletRequest request)throws Exception {
+                                      ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         beginTime = Tools.parseDayToTime(beginTime, BusinessConstants.DAY_FIRST_TIME);
@@ -818,6 +850,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
 
@@ -834,17 +867,21 @@ public class DepotItemController {
      */
     @GetMapping(value = "/saleOut")
     @Operation(summary = "销售统计")
-    public BaseResponseInfo saleOut(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> saleOut(@RequestParam("currentPage") Integer currentPage,
                                     @RequestParam("pageSize") Integer pageSize,
-                                    @RequestParam("beginTime") String beginTime,
-                                    @RequestParam("endTime") String endTime,
+                                    @RequestParam("beginTime") String _beginTimeParam,
+                                    @RequestParam("endTime") String _endTimeParam,
                                     @RequestParam(value = "organId", required = false) Long organId,
                                     @RequestParam(value = "depotId", required = false) Long depotId,
                                     @RequestParam(value = "categoryId", required = false) Long categoryId,
                                     @RequestParam(value = "organizationId", required = false) Long organizationId,
                                     @RequestParam("materialParam") String materialParam,
                                     @RequestParam(value = "mpList", required = false) String mpList,
-                                    HttpServletRequest request)throws Exception {
+                                    ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         beginTime = Tools.parseDayToTime(beginTime, BusinessConstants.DAY_FIRST_TIME);
@@ -912,6 +949,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -938,12 +976,13 @@ public class DepotItemController {
      */
     @GetMapping(value = "/findStockWarningCount")
     @Operation(summary = "库存预警报表")
-    public BaseResponseInfo findStockWarningCount(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> findStockWarningCount(@RequestParam("currentPage") Integer currentPage,
                                                   @RequestParam("pageSize") Integer pageSize,
                                                   @RequestParam("materialParam") String materialParam,
                                                   @RequestParam(value = "depotId", required = false) Long depotId,
                                                   @RequestParam(value = "categoryId", required = false) Long categoryId,
-                                                  @RequestParam(value = "mpList", required = false) String mpList)throws Exception {
+                                                  @RequestParam(value = "mpList", required = false) String mpList) {
+        return ReactiveExecutor.call(() -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         try {
@@ -991,6 +1030,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -1002,8 +1042,8 @@ public class DepotItemController {
      */
     @GetMapping(value = "/buyOrSalePrice")
     @Operation(summary = "统计采购、销售、零售的总金额")
-    public BaseResponseInfo buyOrSalePrice(HttpServletRequest request,
-                                           HttpServletResponse response)throws Exception {
+    public Mono<BaseResponseInfo> buyOrSalePrice(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Object> map = new HashMap<>();
@@ -1087,6 +1127,7 @@ public class DepotItemController {
             res.data = "统计失败";
         }
         return res;
+            });
     }
 
     /**
@@ -1096,12 +1137,13 @@ public class DepotItemController {
      */
     @GetMapping(value = "/getBatchNumberList")
     @Operation(summary = "获取批次商品列表信息")
-    public BaseResponseInfo getBatchNumberList(@RequestParam("name") String name,
+    public Mono<BaseResponseInfo> getBatchNumberList(@RequestParam("name") String name,
                                                @RequestParam("depotItemId") Long depotItemId,
                                                @RequestParam("depotId") Long depotId,
                                                @RequestParam("barCode") String barCode,
                                                @RequestParam(value = "batchNumber", required = false) String batchNumber,
-                                               HttpServletRequest request) throws Exception{
+                                               ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<>();
         try {
@@ -1124,6 +1166,7 @@ public class DepotItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -1134,90 +1177,87 @@ public class DepotItemController {
      * @return
      */
     @PostMapping(value = "/importItemExcel")
-    public BaseResponseInfo importItemExcel(MultipartFile file,
+    public Mono<BaseResponseInfo> importItemExcel(@RequestPart("file") FilePart file,
                                             @RequestParam(required = false, value = "prefixNo") String prefixNo,
-                                            HttpServletRequest request, HttpServletResponse response) throws Exception{
-        BaseResponseInfo res = new BaseResponseInfo();
-        Map<String, Object> data = new HashMap<>();
-        String message = "";
-        try {
-            List<String> barCodeList = new ArrayList<>();
-            //文件扩展名只能为xls
-            String fileName = file.getOriginalFilename();
-            if(StringUtil.isNotEmpty(fileName)) {
-                String fileExt = fileName.substring(fileName.indexOf(".")+1);
-                if(!"xls".equals(fileExt)) {
-                    throw new BusinessRunTimeException(ExceptionConstants.FILE_EXTENSION_ERROR_CODE,
-                            ExceptionConstants.FILE_EXTENSION_ERROR_MSG);
+                                            ServerHttpRequest request) {
+        return UploadedFile.from(file).flatMap(uploaded -> ReactiveExecutor.call(request, () -> {
+            BaseResponseInfo res = new BaseResponseInfo();
+            Map<String, Object> data = new HashMap<>();
+            String message = "";
+            try {
+                List<String> barCodeList = new ArrayList<>();
+                String fileName = uploaded.getOriginalFilename();
+                if (StringUtil.isNotEmpty(fileName)) {
+                    String fileExt = fileName.substring(fileName.indexOf(".") + 1);
+                    if (!"xls".equals(fileExt)) {
+                        throw new BusinessRunTimeException(ExceptionConstants.FILE_EXTENSION_ERROR_CODE,
+                                ExceptionConstants.FILE_EXTENSION_ERROR_MSG);
+                    }
                 }
-            }
-            Workbook workbook = Workbook.getWorkbook(file.getInputStream());
-            Sheet  src = workbook.getSheet(0);
-            if(src.getRows()>1000) {
-                message = "导入失败，明细不能超出1000条";
+                Workbook workbook = Workbook.getWorkbook(uploaded.getInputStream());
+                Sheet src = workbook.getSheet(0);
+                if (src.getRows() > 1000) {
+                    message = "导入失败，明细不能超出1000条";
+                    res.code = 500;
+                    data.put("message", message);
+                    res.data = data;
+                } else {
+                    List<Map<String, String>> detailList = new ArrayList<>();
+                    for (int i = 2; i < src.getRows(); i++) {
+                        String depotName = "", barCode = "", num = "", unitPrice = "", taxRate = "", remark = "";
+                        if ("QGD".equals(prefixNo)) {
+                            barCode = ExcelUtils.getContent(src, i, 0);
+                            num = ExcelUtils.getContent(src, i, 2);
+                            remark = ExcelUtils.getContent(src, i, 3);
+                        }
+                        if ("CGDD".equals(prefixNo) || "XSDD".equals(prefixNo)) {
+                            barCode = ExcelUtils.getContent(src, i, 0);
+                            num = ExcelUtils.getContent(src, i, 2);
+                            unitPrice = ExcelUtils.getContentNumber(src, i, 3);
+                            taxRate = ExcelUtils.getContent(src, i, 4);
+                            remark = ExcelUtils.getContent(src, i, 5);
+                        }
+                        if ("CGRK".equals(prefixNo) || "XSCK".equals(prefixNo)) {
+                            depotName = ExcelUtils.getContent(src, i, 0);
+                            barCode = ExcelUtils.getContent(src, i, 1);
+                            num = ExcelUtils.getContent(src, i, 3);
+                            unitPrice = ExcelUtils.getContentNumber(src, i, 4);
+                            taxRate = ExcelUtils.getContent(src, i, 5);
+                            remark = ExcelUtils.getContent(src, i, 6);
+                        }
+                        if ("QTRK".equals(prefixNo) || "QTCK".equals(prefixNo)) {
+                            depotName = ExcelUtils.getContent(src, i, 0);
+                            barCode = ExcelUtils.getContent(src, i, 1);
+                            num = ExcelUtils.getContent(src, i, 3);
+                            unitPrice = ExcelUtils.getContentNumber(src, i, 4);
+                            remark = ExcelUtils.getContent(src, i, 5);
+                        }
+                        Map<String, String> materialMap = new HashMap<>();
+                        materialMap.put("depotName", depotName);
+                        materialMap.put("barCode", barCode);
+                        materialMap.put("num", num);
+                        materialMap.put("unitPrice", unitPrice);
+                        materialMap.put("taxRate", taxRate);
+                        materialMap.put("remark", remark);
+                        detailList.add(materialMap);
+                        barCodeList.add(barCode);
+                    }
+                    JSONObject map = depotItemService.parseMapByExcelData(barCodeList, detailList, prefixNo);
+                    res.code = map != null ? 200 : 500;
+                    res.data = map;
+                }
+            } catch (BusinessRunTimeException e) {
+                res.code = 500;
+                data.put("message", e.getData().get("message"));
+                res.data = data;
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                message = "导入失败，请检查表格内容";
                 res.code = 500;
                 data.put("message", message);
                 res.data = data;
-            } else {
-                List<Map<String, String>> detailList = new ArrayList<>();
-                for (int i = 2; i < src.getRows(); i++) {
-                    String depotName = "", barCode = "", num = "", unitPrice = "", taxRate = "", remark = "";
-                    if("QGD".equals(prefixNo)) {
-                        barCode = ExcelUtils.getContent(src, i, 0);
-                        num = ExcelUtils.getContent(src, i, 2);
-                        remark = ExcelUtils.getContent(src, i, 3);
-                    }
-                    if("CGDD".equals(prefixNo) || "XSDD".equals(prefixNo)) {
-                        barCode = ExcelUtils.getContent(src, i, 0);
-                        num = ExcelUtils.getContent(src, i, 2);
-                        unitPrice = ExcelUtils.getContentNumber(src, i, 3);
-                        taxRate = ExcelUtils.getContent(src, i, 4);
-                        remark = ExcelUtils.getContent(src, i, 5);
-                    }
-                    if("CGRK".equals(prefixNo) || "XSCK".equals(prefixNo)) {
-                        depotName = ExcelUtils.getContent(src, i, 0);
-                        barCode = ExcelUtils.getContent(src, i, 1);
-                        num = ExcelUtils.getContent(src, i, 3);
-                        unitPrice = ExcelUtils.getContentNumber(src, i, 4);
-                        taxRate = ExcelUtils.getContent(src, i, 5);
-                        remark = ExcelUtils.getContent(src, i, 6);
-                    }
-                    if("QTRK".equals(prefixNo) || "QTCK".equals(prefixNo)) {
-                        depotName = ExcelUtils.getContent(src, i, 0);
-                        barCode = ExcelUtils.getContent(src, i, 1);
-                        num = ExcelUtils.getContent(src, i, 3);
-                        unitPrice = ExcelUtils.getContentNumber(src, i, 4);
-                        remark = ExcelUtils.getContent(src, i, 5);
-                    }
-                    Map<String, String> materialMap = new HashMap<>();
-                    materialMap.put("depotName", depotName);
-                    materialMap.put("barCode", barCode);
-                    materialMap.put("num", num);
-                    materialMap.put("unitPrice", unitPrice);
-                    materialMap.put("taxRate", taxRate);
-                    materialMap.put("remark", remark);
-                    detailList.add(materialMap);
-                    barCodeList.add(barCode);
-                }
-                JSONObject map = depotItemService.parseMapByExcelData(barCodeList, detailList, prefixNo);
-                if (map != null) {
-                    res.code = 200;
-                } else {
-                    res.code = 500;
-                }
-                res.data = map;
             }
-        } catch (BusinessRunTimeException e) {
-            res.code = 500;
-            data.put("message", e.getData().get("message"));
-            res.data = data;
-        } catch (Exception e) {
-            logger.error(e.getMessage(), e);
-            message = "导入失败，请检查表格内容";
-            res.code = 500;
-            data.put("message", message);
-            res.data = data;
-        }
-        return res;
+            return res;
+        }));
     }
 }

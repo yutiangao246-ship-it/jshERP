@@ -13,20 +13,17 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.test.web.reactive.server.WebTestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Date;
 
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class RegistrationSecurityTest {
 
@@ -38,7 +35,7 @@ public class RegistrationSecurityTest {
     private RedisService redisService;
     private UserService userService;
     private UserBusinessService userBusinessService;
-    private MockMvc mockMvc;
+    private WebTestClient webTestClient;
 
     @Before
     public void setUp() {
@@ -72,9 +69,7 @@ public class RegistrationSecurityTest {
         ReflectionTestUtils.setField(userController, "redisService", redisService);
         ReflectionTestUtils.setField(userController, "platformConfigService", platformConfigService);
 
-        mockMvc = MockMvcBuilders.standaloneSetup(userController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+        webTestClient = WebFluxTestSupport.buildClient(userController, new GlobalExceptionHandler());
     }
 
     @Test
@@ -85,30 +80,28 @@ public class RegistrationSecurityTest {
         when(platformConfigService.getPlatformConfigByKey("register_flag")).thenReturn(disabledCfg);
 
         String payload = "{\"loginName\":\"attacker\",\"password\":\"e10adc3949ba59abbe56e057f20f883e\"}";
-        MvcResult disabledResult = mockMvc.perform(post("/user/registerUser")
+        byte[] disabledBody = webTestClient.post().uri("/user/registerUser")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(payload))
-                .andExpect(status().isOk())
-                .andReturn();
-        JSONObject disabledJson = JSONObject.parseObject(disabledResult.getResponse().getContentAsString());
-        assertEquals(403, disabledJson.getIntValue("code"));
+                .bodyValue(payload)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody();
+        assertEquals(403, JSONObject.parseObject(new String(disabledBody, StandardCharsets.UTF_8)).getIntValue("code"));
 
-        // Missing config row -> also rejected
         when(platformConfigService.getPlatformConfigByKey("register_flag")).thenReturn(null);
-        MvcResult missingResult = mockMvc.perform(post("/user/registerUser")
+        byte[] missingBody = webTestClient.post().uri("/user/registerUser")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(payload))
-                .andExpect(status().isOk())
-                .andReturn();
-        JSONObject missingJson = JSONObject.parseObject(missingResult.getResponse().getContentAsString());
-        assertEquals(403, missingJson.getIntValue("code"));
+                .bodyValue(payload)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody();
+        assertEquals(403, JSONObject.parseObject(new String(missingBody, StandardCharsets.UTF_8)).getIntValue("code"));
 
-        // Direct service invocation when disabled -> throws BusinessRunTimeException(403)
         UserEx directUe = new UserEx();
         directUe.setLoginName("attacker");
         directUe.setPassword("e10adc3949ba59abbe56e057f20f883e");
         try {
-            userService.registerUser(directUe, 10, new MockHttpServletRequest());
+            userService.registerUser(directUe, 10, MockServerHttpRequest.post("/jshERP-boot/user/registerUser").build());
             fail("Direct UserService.registerUser must reject when register_flag != 1");
         } catch (BusinessRunTimeException e) {
             assertEquals(403, e.getCode());
@@ -154,13 +147,13 @@ public class RegistrationSecurityTest {
                 + "\"roleId\":4"
                 + "}";
 
-        MvcResult result = mockMvc.perform(post("/user/registerUser")
+        byte[] body = webTestClient.post().uri("/user/registerUser")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(tamperedPayload))
-                .andExpect(status().isOk())
-                .andReturn();
-        JSONObject json = JSONObject.parseObject(result.getResponse().getContentAsString());
-        assertEquals(200, json.getIntValue("code"));
+                .bodyValue(tamperedPayload)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody();
+        assertEquals(200, JSONObject.parseObject(new String(body, StandardCharsets.UTF_8)).getIntValue("code"));
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userMapper).insertSelective(userCaptor.capture());

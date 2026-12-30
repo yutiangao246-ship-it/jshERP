@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.jsh.erp.utils.BaseResponseInfo;
 import com.jsh.erp.utils.ComputerInfo;
 import com.jsh.erp.utils.StringUtil;
@@ -13,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,10 +34,11 @@ public class PluginController {
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取插件信息")
-    public BaseResponseInfo getPluginInfo(@RequestParam(value = "name", required = false) String name,
+    public Mono<BaseResponseInfo> getPluginInfo(@RequestParam(value = "name", required = false) String name,
                                           @RequestParam("currentPage") Integer currentPage,
                                           @RequestParam("pageSize") Integer pageSize,
-                                          HttpServletRequest request) {
+                                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<>();
         map.put("rows", Collections.emptyList());
@@ -40,11 +46,13 @@ public class PluginController {
         res.code = 200;
         res.data = map;
         return res;
+            });
     }
 
     @GetMapping("/getMacWithSecret")
     @Operation(summary = "获取加密后的mac")
-    public BaseResponseInfo getMacWithSecret() {
+    public Mono<BaseResponseInfo> getMacWithSecret() {
+        return ReactiveExecutor.call(() -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             String mac = ComputerInfo.getMacAddress();
@@ -56,14 +64,17 @@ public class PluginController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     @GetMapping("/checkByPluginId")
     @Operation(summary = "根据插件标识判断是否存在")
-    public BaseResponseInfo checkByTag(@RequestParam("pluginIds") String pluginIds) {
+    public Mono<BaseResponseInfo> checkByTag(@RequestParam("pluginIds") String pluginIds) {
+        return ReactiveExecutor.call(() -> {
         BaseResponseInfo res = new BaseResponseInfo();
         res.code = 200;
         res.data = StringUtil.isNotEmpty(pluginIds) ? false : false;
         return res;
+            });
     }
 }

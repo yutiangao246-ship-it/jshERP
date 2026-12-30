@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.List;
 import java.util.UUID;
 
@@ -50,22 +50,22 @@ public class SequenceService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertSequence(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertSequence(JSONObject obj, ServerHttpRequest request)throws Exception {
         return 0;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateSequence(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateSequence(JSONObject obj, ServerHttpRequest request) throws Exception{
         return 0;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteSequence(Long id, HttpServletRequest request)throws Exception {
+    public int deleteSequence(Long id, ServerHttpRequest request)throws Exception {
         return 0;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteSequence(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteSequence(String ids, ServerHttpRequest request)throws Exception {
         return 0;
     }
 

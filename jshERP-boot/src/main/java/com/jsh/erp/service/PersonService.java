@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
@@ -19,11 +21,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -94,7 +94,7 @@ public class PersonService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertPerson(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertPerson(JSONObject obj, ServerHttpRequest request)throws Exception {
         Person person = JSONObject.parseObject(obj.toJSONString(), Person.class);
         int result=0;
         try{
@@ -109,7 +109,7 @@ public class PersonService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updatePerson(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updatePerson(JSONObject obj, ServerHttpRequest request)throws Exception {
         Person person = JSONObject.parseObject(obj.toJSONString(), Person.class);
         int result=0;
         try{
@@ -123,12 +123,12 @@ public class PersonService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deletePerson(Long id, HttpServletRequest request)throws Exception {
+    public int deletePerson(Long id, ServerHttpRequest request)throws Exception {
         return batchDeletePersonByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeletePerson(String ids, HttpServletRequest request) throws Exception{
+    public int batchDeletePerson(String ids, ServerHttpRequest request) throws Exception{
         return batchDeletePersonByIds(ids);
     }
 
@@ -170,7 +170,7 @@ public class PersonService {
             sb.append("[").append(person.getName()).append("]");
         }
         logService.insertLog("经手人", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         //删除经手人
         try{
             result=personMapperEx.batchDeletePersonByIds(idArray);
@@ -228,7 +228,7 @@ public class PersonService {
     public int batchSetStatus(Boolean status, String ids)throws Exception {
         logService.insertLog("经手人",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ENABLED).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         List<Long> personIds = StringUtil.strToLongList(ids);
         Person person = new Person();
         person.setEnabled(status);

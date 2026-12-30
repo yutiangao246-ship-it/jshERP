@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
@@ -12,11 +14,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
@@ -78,22 +78,22 @@ public class SerialNumberService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertSerialNumber(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertSerialNumber(JSONObject obj, ServerHttpRequest request)throws Exception {
         return 0;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateSerialNumber(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateSerialNumber(JSONObject obj, ServerHttpRequest request) throws Exception{
         return 0;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteSerialNumber(Long id, HttpServletRequest request)throws Exception {
+    public int deleteSerialNumber(Long id, ServerHttpRequest request)throws Exception {
         return 0;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteSerialNumber(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteSerialNumber(String ids, ServerHttpRequest request)throws Exception {
         return 0;
     }
 
@@ -215,7 +215,7 @@ public class SerialNumberService {
                 result = serialNumberMapperEx.batAddSerialNumber(list);
                 logService.insertLog("序列号",
                         new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_BATCH_ADD).append(batAddTotal).append(BusinessConstants.LOG_DATA_UNIT).toString(),
-                        ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                        ReactiveRequestContext.currentRequest());
             }
         } catch (Exception e) {
             JshException.writeFail(logger, e);

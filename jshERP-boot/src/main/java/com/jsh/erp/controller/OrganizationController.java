@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -17,7 +23,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.text.SimpleDateFormat;
 import java.util.HashMap;
 import java.util.List;
@@ -43,8 +48,9 @@ public class OrganizationController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Organization organization = organizationService.getOrganization(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(organization != null) {
@@ -53,44 +59,54 @@ public class OrganizationController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = organizationService.insertOrganization(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = organizationService.updateOrganization(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = organizationService.deleteOrganization(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = organizationService.batchDeleteOrganization(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/checkIsNameExist")
     @Operation(summary = "检查名称是否存在")
-    public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
-                                   HttpServletRequest request)throws Exception {
+    public Mono<String> checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int exist = organizationService.checkIsNameExist(id, name);
         if(exist > 0) {
@@ -99,6 +115,7 @@ public class OrganizationController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -109,7 +126,8 @@ public class OrganizationController {
      */
     @GetMapping(value = "/findById")
     @Operation(summary = "根据id来查询部门信息")
-    public BaseResponseInfo findById(@RequestParam("id") Long id, HttpServletRequest request) throws Exception {
+    public Mono<BaseResponseInfo> findById(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         try {
@@ -138,6 +156,7 @@ public class OrganizationController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -147,7 +166,8 @@ public class OrganizationController {
      */
     @GetMapping(value = "/getOrganizationTree")
     @Operation(summary = "获取部门树数据")
-    public JSONArray getOrganizationTree(@RequestParam("id") Long id) throws Exception{
+    public Mono<JSONArray> getOrganizationTree(@RequestParam("id") Long id) {
+        return ReactiveExecutor.call(() -> {
        JSONArray arr=new JSONArray();
        List<TreeNode> organizationTree= organizationService.getOrganizationTree(id);
        if(organizationTree!=null&&organizationTree.size()>0){
@@ -158,6 +178,7 @@ public class OrganizationController {
            }
        }
         return arr;
+            });
     }
 
     /**
@@ -168,7 +189,8 @@ public class OrganizationController {
      */
     @GetMapping(value = "/getAllOrganizationTreeByUser")
     @Operation(summary = "根据用户获取全部部门树")
-    public JSONArray getAllOrganizationTreeByUser(HttpServletRequest request) throws Exception{
+    public Mono<JSONArray> getAllOrganizationTreeByUser(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONArray arr = new JSONArray();
         Long userId = userService.getUserId(request);
         String roleType = userService.getRoleTypeByUserId(userId).getType();
@@ -183,5 +205,6 @@ public class OrganizationController {
             }
         }
         return arr;
+            });
     }
 }

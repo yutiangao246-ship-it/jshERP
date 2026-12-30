@@ -3,6 +3,7 @@ package com.jsh.erp.security;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
+import com.jsh.erp.controller.FunctionController;
 import com.jsh.erp.controller.SystemConfigController;
 import com.jsh.erp.controller.TenantController;
 import com.jsh.erp.controller.UserBusinessController;
@@ -12,24 +13,24 @@ import com.jsh.erp.datasource.mappers.*;
 import com.jsh.erp.exception.BusinessRunTimeException;
 import com.jsh.erp.exception.GlobalExceptionHandler;
 import com.jsh.erp.filter.LogCostFilter;
+import com.jsh.erp.reactive.ReactiveExecutor;
 import com.jsh.erp.service.*;
 import com.jsh.erp.utils.Tools;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.springframework.http.HttpCookie;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.*;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.server.WebFilterChain;
+import reactor.core.publisher.Mono;
 
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,7 +41,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
 public class ChallengerSecurityRegressionTest {
 
@@ -108,11 +108,11 @@ public class ChallengerSecurityRegressionTest {
         when(roleMapper.selectByPrimaryKey(16L)).thenReturn(tenantOwnedRole);
 
         when(redisService.getObjectFromSessionByKey(any(), eq("userId"))).thenAnswer(inv -> {
-            jakarta.servlet.http.HttpServletRequest req = inv.getArgument(0);
+            ServerHttpRequest req = inv.getArgument(0);
             if (req == null) {
                 return null;
             }
-            String token = req.getHeader(RedisService.ACCESS_TOKEN);
+            String token = req.getHeaders().getFirst(RedisService.ACCESS_TOKEN);
             if (TOKEN_SUPER_ADMIN.equals(token)) return "120";
             if (TOKEN_TENANT_OWNER.equals(token)) return "63";
             if (TOKEN_LOW_PRIV.equals(token)) return "131";
@@ -176,11 +176,6 @@ public class ChallengerSecurityRegressionTest {
         ReflectionTestUtils.setField(systemConfigService, "filePath", tempFolder.getRoot().getAbsolutePath());
     }
 
-    @After
-    public void tearDown() {
-        RequestContextHolder.resetRequestAttributes();
-    }
-
     private User buildUser(Long id, Long tenantId, String loginName) {
         User u = new User();
         u.setId(id);
@@ -193,20 +188,19 @@ public class ChallengerSecurityRegressionTest {
         return u;
     }
 
-    private MockHttpServletRequest reqWithToken(String token) {
-        MockHttpServletRequest req = new MockHttpServletRequest();
+    private MockServerHttpRequest reqWithToken(String token) {
+        MockServerHttpRequest.BaseBuilder<?> builder = MockServerHttpRequest.post("/test");
         if (token != null) {
-            req.addHeader(RedisService.ACCESS_TOKEN, token);
+            builder.header(RedisService.ACCESS_TOKEN, token);
         }
-        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(req));
-        return req;
+        return builder.build();
     }
 
     // =========================================================================
     // DEFECT 1: UserService.updateUser allows tenant admin to escalate loginName to 'admin'
     // =========================================================================
     @Test
-    public void tenantAdminCannotEscalateToSuperAdminViaUpdateUserLoginName() throws Exception {
+    public void tenantAdminCannotEscalateToSuperAdminViaUpdateUserLoginName() {
         UserController userController = new UserController();
         ReflectionTestUtils.setField(userController, "userService", userService);
         ReflectionTestUtils.setField(userController, "roleService", roleService);
@@ -215,9 +209,7 @@ public class ChallengerSecurityRegressionTest {
         ReflectionTestUtils.setField(userController, "redisService", redisService);
         ReflectionTestUtils.setField(userController, "platformConfigService", platformConfigService);
 
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(userController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+        WebTestClient client = WebFluxTestSupport.buildClient(userController, new GlobalExceptionHandler());
 
         when(userMapper.updateByPrimaryKeySelective(any(User.class))).thenReturn(1);
 
@@ -225,13 +217,14 @@ public class ChallengerSecurityRegressionTest {
         payload.put("id", 131L);
         payload.put("loginName", BusinessConstants.DEFAULT_MANAGER);
 
-        MvcResult result = mockMvc.perform(put("/user/update")
-                        .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload.toJSONString()))
-                .andReturn();
+        String body = client.put().uri("/user/update")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload.toJSONString())
+                .exchange()
+                .expectBody(String.class).returnResult().getResponseBody();
 
-        JSONObject resp = JSONObject.parseObject(result.getResponse().getContentAsString());
+        JSONObject resp = JSONObject.parseObject(body);
         assertEquals("Tenant admin renaming same-tenant user to 'admin' via /user/update must be rejected with 403",
                 Integer.valueOf(403), resp.getInteger("code"));
         verify(userMapper, never()).updateByPrimaryKeySelective(argThat(u ->
@@ -242,14 +235,12 @@ public class ChallengerSecurityRegressionTest {
     // DEFECT 2: UserBusinessService.updateOneValueByKeyIdAndType bypasses RoleFunctions check
     // =========================================================================
     @Test
-    public void tenantAdminCannotAssignSystemFunctionViaUpdateOneValueByKeyIdAndType() throws Exception {
+    public void tenantAdminCannotAssignSystemFunctionViaUpdateOneValueByKeyIdAndType() {
         UserBusinessController ubController = new UserBusinessController();
         ReflectionTestUtils.setField(ubController, "userBusinessService", userBusinessService);
         ReflectionTestUtils.setField(ubController, "userService", userService);
 
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(ubController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+        WebTestClient client = WebFluxTestSupport.buildClient(ubController, new GlobalExceptionHandler());
 
         when(userBusinessMapperEx.getOldListByType("RoleFunctions")).thenReturn(Collections.emptyList());
         when(userBusinessMapperEx.getBasicDataByKeyIdAndType("16", "RoleFunctions")).thenReturn(Collections.emptyList());
@@ -261,13 +252,14 @@ public class ChallengerSecurityRegressionTest {
         payload.put("keyIds", keyIds);
         payload.put("oneValue", "16"); // system-only function /system/function
 
-        MvcResult result = mockMvc.perform(post("/userBusiness/updateOneValueByKeyIdAndType")
-                        .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload.toJSONString()))
-                .andReturn();
+        String body = client.post().uri("/userBusiness/updateOneValueByKeyIdAndType")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(payload.toJSONString())
+                .exchange()
+                .expectBody(String.class).returnResult().getResponseBody();
 
-        JSONObject resp = JSONObject.parseObject(result.getResponse().getContentAsString());
+        JSONObject resp = JSONObject.parseObject(body);
         assertEquals("Tenant admin assigning system-only function 16 via updateOneValueByKeyIdAndType must be rejected with 403",
                 Integer.valueOf(403), resp.getInteger("code"));
         verify(userBusinessMapper, never()).insertSelective(any());
@@ -278,14 +270,12 @@ public class ChallengerSecurityRegressionTest {
     // DEFECT 3: UserBusinessController.getBasicData bypassed by trailing space on global role '10 '
     // =========================================================================
     @Test
-    public void tenantAdminCannotReadGlobalRole10FunctionsViaTrailingWhitespace() throws Exception {
+    public void tenantAdminCannotReadGlobalRole10FunctionsViaTrailingWhitespace() {
         UserBusinessController ubController = new UserBusinessController();
         ReflectionTestUtils.setField(ubController, "userBusinessService", userBusinessService);
         ReflectionTestUtils.setField(ubController, "userService", userService);
 
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(ubController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+        WebTestClient client = WebFluxTestSupport.buildClient(ubController, new GlobalExceptionHandler());
 
         UserBusiness tenantRoleBinding = new UserBusiness();
         tenantRoleBinding.setType("UserRole");
@@ -294,13 +284,15 @@ public class ChallengerSecurityRegressionTest {
         when(userBusinessMapperEx.getBasicDataByKeyIdAndType("63", "UserRole"))
                 .thenReturn(Collections.singletonList(tenantRoleBinding));
 
-        MvcResult result = mockMvc.perform(get("/userBusiness/getBasicData")
-                        .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
-                        .param("KeyId", "10 ")
-                        .param("Type", "RoleFunctions"))
-                .andReturn();
+        String body = client.get().uri(b -> b.path("/userBusiness/getBasicData")
+                        .queryParam("KeyId", "10 ")
+                        .queryParam("Type", "RoleFunctions")
+                        .build())
+                .header(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER)
+                .exchange()
+                .expectBody(String.class).returnResult().getResponseBody();
 
-        JSONObject resp = JSONObject.parseObject(result.getResponse().getContentAsString());
+        JSONObject resp = JSONObject.parseObject(body);
         assertEquals("Reading RoleFunctions for global role '10 ' with whitespace padding must be rejected with 403",
                 Integer.valueOf(403), resp.getInteger("code"));
     }
@@ -309,13 +301,11 @@ public class ChallengerSecurityRegressionTest {
     // DEFECT 4: TenantService.getTenant / TenantController.info lacks DEFAULT_MANAGER check
     // =========================================================================
     @Test
-    public void nonSuperAdminCannotReadTenantInfoById() throws Exception {
+    public void nonSuperAdminCannotReadTenantInfoById() {
         TenantController tenantController = new TenantController();
         ReflectionTestUtils.setField(tenantController, "tenantService", tenantService);
 
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(tenantController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+        WebTestClient client = WebFluxTestSupport.buildClient(tenantController, new GlobalExceptionHandler());
 
         Tenant targetTenant = new Tenant();
         targetTenant.setId(99L);
@@ -323,12 +313,12 @@ public class ChallengerSecurityRegressionTest {
         targetTenant.setLoginName("otherTenant");
         when(tenantMapper.selectByPrimaryKey(99L)).thenReturn(targetTenant);
 
-        MvcResult result = mockMvc.perform(get("/tenant/info")
-                        .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                        .param("id", "99"))
-                .andReturn();
+        String body = client.get().uri(b -> b.path("/tenant/info").queryParam("id", "99").build())
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange()
+                .expectBody(String.class).returnResult().getResponseBody();
 
-        JSONObject resp = JSONObject.parseObject(result.getResponse().getContentAsString());
+        JSONObject resp = JSONObject.parseObject(body);
         assertEquals("Non-super-admin querying /tenant/info must be rejected with 403",
                 Integer.valueOf(403), resp.getInteger("code"));
     }
@@ -337,18 +327,15 @@ public class ChallengerSecurityRegressionTest {
     // PASSING EDGE CASES: LogCostFilter normalization & cookie vs header isolation
     // =========================================================================
     @Test
-    public void logCostFilterEdgeCasesAndCookieScope() throws Exception {
+    public void logCostFilterEdgeCasesAndCookieScope() {
         LogCostFilter filter = new LogCostFilter();
         ReflectionTestUtils.setField(filter, "redisService", redisService);
-        MockFilterConfig filterConfig = new MockFilterConfig();
-        filterConfig.addInitParameter("filterPath",
-                "/jshERP-boot/platformConfig/getPlatform#/jshERP-boot/api/plugin/wechat/weChat/share#/jshERP-boot/api/plugin/general-ledger/pdf/voucher");
-        filter.init(filterConfig);
 
         String[] unauthDeniedPaths = {
                 "/jshERP-boot/doc.html",
                 "/jshERP-boot/doc.html/",
                 "/jshERP-boot/v2/api-docs",
+                "/jshERP-boot/v3/api-docs",
                 "/jshERP-boot/webjars/springfox-swagger-ui/swagger-ui.js",
                 "/jshERP-boot/api/plugin/tenant-statistics/tenantClean",
                 "/jshERP-boot/user/login/",
@@ -364,37 +351,52 @@ public class ChallengerSecurityRegressionTest {
         };
 
         for (String uri : unauthDeniedPaths) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", uri);
-            MockHttpServletResponse resp = new MockHttpServletResponse();
+            MockServerWebExchange exchange = MockServerWebExchange.from(
+                    MockServerHttpRequest.method(HttpMethod.GET, URI.create(uri)).build());
             AtomicBoolean passed = new AtomicBoolean(false);
-            FilterChain chain = (r, s) -> passed.set(true);
-            filter.doFilter(req, resp, chain);
+            WebFilterChain chain = ex -> {
+                passed.set(true);
+                return Mono.empty();
+            };
+            filter.filter(exchange, chain).block();
             assertFalse("Unauthenticated request must not pass filter: " + uri, passed.get());
-            assertEquals(500, resp.getStatus());
-            assertEquals("loginOut", resp.getContentAsString());
+            assertEquals(500, exchange.getResponse().getStatusCode().value());
+            assertEquals("loginOut", exchange.getResponse().getBodyAsString().block());
         }
 
         // Cookie-only MUST NOT authenticate state-changing POST or non-static GET APIs (CSRF protection)
-        MockHttpServletRequest cookiePost = new MockHttpServletRequest("POST", "/jshERP-boot/user/resetPwd");
-        cookiePost.setCookies(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN));
-        MockHttpServletResponse cookiePostResp = new MockHttpServletResponse();
+        MockServerWebExchange cookiePost = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/jshERP-boot/user/resetPwd")
+                        .cookie(new HttpCookie(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN))
+                        .build());
         AtomicBoolean postPassed = new AtomicBoolean(false);
-        filter.doFilter(cookiePost, cookiePostResp, (r, s) -> postPassed.set(true));
+        filter.filter(cookiePost, ex -> {
+            postPassed.set(true);
+            return Mono.empty();
+        }).block();
         assertFalse("Cookie-only POST must be rejected", postPassed.get());
 
-        MockHttpServletRequest cookieApiGet = new MockHttpServletRequest("GET", "/jshERP-boot/user/info");
-        cookieApiGet.setCookies(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN));
-        MockHttpServletResponse cookieApiResp = new MockHttpServletResponse();
+        MockServerWebExchange cookieApiGet = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/jshERP-boot/user/info")
+                        .cookie(new HttpCookie(RedisService.ACCESS_TOKEN, TOKEN_SUPER_ADMIN))
+                        .build());
         AtomicBoolean apiPassed = new AtomicBoolean(false);
-        filter.doFilter(cookieApiGet, cookieApiResp, (r, s) -> apiPassed.set(true));
+        filter.filter(cookieApiGet, ex -> {
+            apiPassed.set(true);
+            return Mono.empty();
+        }).block();
         assertFalse("Cookie-only non-static GET must be rejected", apiPassed.get());
 
         // Cookie-only MUST work ONLY for read-only GET /systemConfig/static/**
-        MockHttpServletRequest cookieStaticGet = new MockHttpServletRequest("GET", "/jshERP-boot/systemConfig/static/bill/63/a.png");
-        cookieStaticGet.setCookies(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER));
-        MockHttpServletResponse cookieStaticResp = new MockHttpServletResponse();
+        MockServerWebExchange cookieStaticGet = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/jshERP-boot/systemConfig/static/bill/63/a.png")
+                        .cookie(new HttpCookie(RedisService.ACCESS_TOKEN, TOKEN_TENANT_OWNER))
+                        .build());
         AtomicBoolean staticPassed = new AtomicBoolean(false);
-        filter.doFilter(cookieStaticGet, cookieStaticResp, (r, s) -> staticPassed.set(true));
+        filter.filter(cookieStaticGet, ex -> {
+            staticPassed.set(true);
+            return Mono.empty();
+        }).block();
         assertTrue("Cookie-only GET on /systemConfig/static/** should pass filter to controller", staticPassed.get());
     }
 
@@ -471,67 +473,69 @@ public class ChallengerSecurityRegressionTest {
     }
 
     @Test
-    public void systemConfigControllerViewBlocksDoubleEncodedAndCrossTenantStaticRequests() throws Exception {
+    public void systemConfigControllerViewBlocksDoubleEncodedAndCrossTenantStaticRequests() {
         SystemConfigController controller = new SystemConfigController();
         ReflectionTestUtils.setField(controller, "systemConfigService", systemConfigService);
         ReflectionTestUtils.setField(controller, "redisService", redisService);
         ReflectionTestUtils.setField(controller, "userService", userService);
         ReflectionTestUtils.setField(controller, "fileUploadType", 1L);
         ReflectionTestUtils.setField(controller, "filePath", tempFolder.getRoot().getAbsolutePath());
+        ReflectionTestUtils.setField(controller, "maxFileSize", 10485760L);
+        ReflectionTestUtils.setField(controller, "maxRequestSize", 10485760L);
 
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        WebTestClient client = WebFluxTestSupport.buildClient(controller);
 
         // Cross-tenant access via cookie
-        MvcResult crossTenant = mockMvc.perform(get("/systemConfig/static/bill/200/secret.txt")
-                        .cookie(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)))
-                .andReturn();
-        assertEquals(403, crossTenant.getResponse().getStatus());
+        client.get().uri("/systemConfig/static/bill/200/secret.txt")
+                .cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isEqualTo(403);
 
-        // Double-encoded traversal (%252e%252e sent raw via URI.create so MockMvc does not double-encode '%')
-        MvcResult doubleEncoded = mockMvc.perform(get(URI.create("/systemConfig/static/bill/63/%252e%252e/200/secret.txt"))
-                        .cookie(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)))
-                .andReturn();
-        assertEquals(403, doubleEncoded.getResponse().getStatus());
+        // Double-encoded traversal (%252e%252e sent raw via URI.create so WebTestClient does not double-encode '%')
+        client.get().uri(URI.create("/systemConfig/static/bill/63/%252e%252e/200/secret.txt"))
+                .cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isEqualTo(403);
 
         // Deleted file exposure
-        MvcResult deletedAccess = mockMvc.perform(get("/systemConfig/static/deleted/bill/63/secret.txt")
-                        .cookie(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)))
-                .andReturn();
-        assertEquals(403, deletedAccess.getResponse().getStatus());
+        client.get().uri("/systemConfig/static/deleted/bill/63/secret.txt")
+                .cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isEqualTo(403);
     }
 
     // =========================================================================
     // PASSING EDGE CASES: UserBusinessService RoleFunctions string formatting variants
     // =========================================================================
     @Test
-    public void roleFunctionsRejectsAllFormattingVariantsOfForbiddenFunctionId() throws Exception {
-        reqWithToken(TOKEN_TENANT_OWNER);
-        String[] forbiddenValues = {"[16]", "[16, 44]", "[44][16]", "[016]", "[+16]", "16"};
-        for (String val : forbiddenValues) {
-            JSONObject obj = new JSONObject();
-            obj.put("type", "RoleFunctions");
-            obj.put("keyid", "16");
-            obj.put("value", val);
+    public void roleFunctionsRejectsAllFormattingVariantsOfForbiddenFunctionId() {
+        MockServerHttpRequest ownerReq = reqWithToken(TOKEN_TENANT_OWNER);
+        ReactiveExecutor.call(ownerReq, () -> {
+            String[] forbiddenValues = {"[16]", "[16, 44]", "[44][16]", "[016]", "[+16]", "16"};
+            for (String val : forbiddenValues) {
+                JSONObject obj = new JSONObject();
+                obj.put("type", "RoleFunctions");
+                obj.put("keyid", "16");
+                obj.put("value", val);
+                try {
+                    userBusinessService.insertUserBusiness(obj, ownerReq);
+                    fail("Expected 403 for RoleFunctions value: " + val);
+                } catch (BusinessRunTimeException expected) {
+                    assertEquals(403, expected.getCode());
+                }
+            }
+
+            // Also verify btnStr JSON with string/number funId is blocked
+            JSONObject btnObj = new JSONObject();
+            btnObj.put("type", "RoleFunctions");
+            btnObj.put("keyid", "16");
+            btnObj.put("value", "[44]");
+            btnObj.put("btnStr", "[{\"funId\":\"16\",\"btnStr\":\"1\"}]");
             try {
-                userBusinessService.insertUserBusiness(obj, reqWithToken(TOKEN_TENANT_OWNER));
-                fail("Expected 403 for RoleFunctions value: " + val);
+                userBusinessService.insertUserBusiness(btnObj, ownerReq);
+                fail("Expected 403 for RoleFunctions btnStr funId '16'");
             } catch (BusinessRunTimeException expected) {
                 assertEquals(403, expected.getCode());
             }
-        }
-
-        // Also verify btnStr JSON with string/number funId is blocked
-        JSONObject btnObj = new JSONObject();
-        btnObj.put("type", "RoleFunctions");
-        btnObj.put("keyid", "16");
-        btnObj.put("value", "[44]");
-        btnObj.put("btnStr", "[{\"funId\":\"16\",\"btnStr\":\"1\"}]");
-        try {
-            userBusinessService.insertUserBusiness(btnObj, reqWithToken(TOKEN_TENANT_OWNER));
-            fail("Expected 403 for RoleFunctions btnStr funId '16'");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(403, expected.getCode());
-        }
+            return null;
+        }).block();
     }
 
     // =========================================================================
@@ -562,22 +566,25 @@ public class ChallengerSecurityRegressionTest {
                 "   "
         };
 
-        // Low-privilege user in request context
-        reqWithToken(TOKEN_LOW_PRIV);
-        for (String key : blockedKeys) {
-            assertNull("Expected null for blocked key: " + key, platformConfigService.getInfoByKey(key));
-        }
+        MockServerHttpRequest lowReq = reqWithToken(TOKEN_LOW_PRIV);
+        ReactiveExecutor.call(lowReq, () -> {
+            for (String key : blockedKeys) {
+                assertNull("Expected null for blocked key: " + key, platformConfigService.getInfoByKey(key));
+            }
+            return null;
+        }).block();
 
-        // Super-admin can access activation_code (even with whitespace padding), still blocked from email/aliOss/weixin via getInfoByKey
-        reqWithToken(TOKEN_SUPER_ADMIN);
-        assertNotNull(platformConfigService.getInfoByKey("activation_code"));
-        assertNotNull(platformConfigService.getInfoByKey(" activation_code "));
-        assertNull(platformConfigService.getInfoByKey("Email_From"));
-        assertNull(platformConfigService.getInfoByKey("ALIOSS_ENDPOINT"));
-        assertNull(platformConfigService.getInfoByKey("WeixinAppid"));
+        MockServerHttpRequest adminReq = reqWithToken(TOKEN_SUPER_ADMIN);
+        ReactiveExecutor.call(adminReq, () -> {
+            assertNotNull(platformConfigService.getInfoByKey("activation_code"));
+            assertNotNull(platformConfigService.getInfoByKey(" activation_code "));
+            assertNull(platformConfigService.getInfoByKey("Email_From"));
+            assertNull(platformConfigService.getInfoByKey("ALIOSS_ENDPOINT"));
+            assertNull(platformConfigService.getInfoByKey("WeixinAppid"));
+            return null;
+        }).block();
 
         // Public UI allowlisted key with whitespace padding works without auth
-        RequestContextHolder.resetRequestAttributes();
         assertNotNull(platformConfigService.getInfoByKey(" platform_name "));
     }
 
@@ -586,7 +593,6 @@ public class ChallengerSecurityRegressionTest {
     // =========================================================================
     @Test
     public void registrationRejectsDisabledFlagEdgeCasesAndStripsTamperedFields() throws Exception {
-        // Test null, "0", "false", "true", "", "2", "yes"
         PlatformConfig disabled = new PlatformConfig();
         String[] nonEnabledValues = {null, "0", "false", "true", "", "2", "yes"};
         for (String val : nonEnabledValues) {
@@ -598,14 +604,13 @@ public class ChallengerSecurityRegressionTest {
             ue.setLoginName("newreg");
             ue.setPassword("e10adc3949ba59abbe56e057f20f883e");
             try {
-                userService.registerUser(ue, 10, new MockHttpServletRequest());
+                userService.registerUser(ue, 10, MockServerHttpRequest.post("/user/registerUser").build());
                 fail("Expected registration rejection for register_flag=" + val);
             } catch (BusinessRunTimeException expected) {
                 assertEquals(403, expected.getCode());
             }
         }
 
-        // When register_flag="1", privileged client-supplied fields must be stripped/overwritten
         PlatformConfig enabled = new PlatformConfig();
         enabled.setPlatformValue("1");
         when(platformConfigMapper.selectByExample(any())).thenReturn(Collections.singletonList(enabled));
@@ -624,7 +629,7 @@ public class ChallengerSecurityRegressionTest {
         tampered.setIsystem((byte) 1);
         tampered.setRoleId(4L);
 
-        userService.registerUser(tampered, 10, new MockHttpServletRequest());
+        userService.registerUser(tampered, 10, MockServerHttpRequest.post("/user/registerUser").build());
         assertEquals(Byte.valueOf(BusinessConstants.USER_NOT_MANAGER), tampered.getIsmanager());
         assertEquals(Byte.valueOf(BusinessConstants.USER_NOT_SYSTEM), tampered.getIsystem());
         assertNull(tampered.getRoleId());
@@ -638,7 +643,7 @@ public class ChallengerSecurityRegressionTest {
     // PASSING EDGE CASES: Tools.hashPassword / verifyPassword
     // =========================================================================
     @Test
-    public void passwordHashAndVerifyEdgeCases() throws Exception {
+    public void passwordHashAndVerifyEdgeCases() {
         try {
             Tools.hashPassword(null);
             fail("Expected IllegalArgumentException for null password");
@@ -650,7 +655,6 @@ public class ChallengerSecurityRegressionTest {
         } catch (IllegalArgumentException ignored) {
         }
 
-        // Long input (> 50 chars) still produces <= 50 char salted hash matching varchar(50)
         String longPwd = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6";
         String hashedLong = Tools.hashPassword(longPwd);
         assertTrue(hashedLong.startsWith("p1$"));
@@ -658,7 +662,6 @@ public class ChallengerSecurityRegressionTest {
         assertTrue(Tools.verifyPassword(longPwd, hashedLong));
         assertFalse(Tools.verifyPassword(longPwd + "x", hashedLong));
 
-        // Malformed p1$ hashes must fail closed
         String[] malformed = {"p1$", "p1$$", "p1$abc$def$ghi", "p1$!!!$???", "p1$AAAA$", "p1$$BBBB", null, ""};
         for (String bad : malformed) {
             assertFalse("Malformed hash must return false: " + bad, Tools.verifyPassword("secret", bad));
@@ -666,7 +669,6 @@ public class ChallengerSecurityRegressionTest {
         assertFalse(Tools.verifyPassword(null, hashedLong));
         assertFalse(Tools.verifyPassword("", hashedLong));
 
-        // Legacy MD5 case-insensitivity compatibility
         String md5Lower = "e10adc3949ba59abbe56e057f20f883e";
         String md5Upper = "E10ADC3949BA59ABBE56E057F20F883E";
         assertTrue(Tools.verifyPassword(md5Lower, md5Upper));
@@ -677,7 +679,7 @@ public class ChallengerSecurityRegressionTest {
     // REGRESSION: TenantService.insertTenant works when register_flag=0 & honors admin limits
     // =========================================================================
     @Test
-    public void superAdminInsertTenantSucceedsWhenRegisterDisabledAndHonorsLimits() throws Exception {
+    public void superAdminInsertTenantSucceedsWhenRegisterDisabledAndHonorsLimits() {
         PlatformConfig disabled = new PlatformConfig();
         disabled.setPlatformValue("0");
         when(platformConfigMapper.selectByExample(any())).thenReturn(Collections.singletonList(disabled));
@@ -692,18 +694,22 @@ public class ChallengerSecurityRegressionTest {
         obj.put("expireTime", "2030-06-15 12:00:00");
         obj.put("remark", "vip");
 
-        int res = tenantService.insertTenant(obj, reqWithToken(TOKEN_SUPER_ADMIN));
-        assertEquals(1, res);
+        MockServerHttpRequest adminReq = reqWithToken(TOKEN_SUPER_ADMIN);
+        Integer res = ReactiveExecutor.call(adminReq, () -> tenantService.insertTenant(obj, adminReq)).block();
+        assertEquals(Integer.valueOf(1), res);
         verify(tenantMapper).insertSelective(argThat(t ->
                 Integer.valueOf(55).equals(t.getUserNumLimit())
                         && "2030-06-15 12:00:00".equals(Tools.getCenternTime(t.getExpireTime()))));
 
-        // Non-super-admin must still be rejected by registerUserBySuperAdmin directly
+        MockServerHttpRequest ownerReq = reqWithToken(TOKEN_TENANT_OWNER);
         UserEx ue = new UserEx();
         ue.setLoginName("hacktenant");
         ue.setPassword("e10adc3949ba59abbe56e057f20f883e");
         try {
-            userService.registerUserBySuperAdmin(ue, 10, reqWithToken(TOKEN_TENANT_OWNER));
+            ReactiveExecutor.call(ownerReq, () -> {
+                userService.registerUserBySuperAdmin(ue, 10, ownerReq);
+                return null;
+            }).block();
             fail("Expected 403 when non-super-admin calls registerUserBySuperAdmin");
         } catch (BusinessRunTimeException expected) {
             assertEquals(403, expected.getCode());
@@ -714,13 +720,12 @@ public class ChallengerSecurityRegressionTest {
     // REGRESSION: Non-admin sub-users can create customers and depots without 403
     // =========================================================================
     @Test
-    public void nonAdminSubUserCanAutoGrantOwnCustomerAndDepotOnly() throws Exception {
-        reqWithToken(TOKEN_LOW_PRIV);
+    public void nonAdminSubUserCanAutoGrantOwnCustomerAndDepotOnly() {
+        MockServerHttpRequest lowReq = reqWithToken(TOKEN_LOW_PRIV);
         when(userBusinessMapperEx.getBasicDataByKeyIdAndType(anyString(), anyString()))
                 .thenReturn(Collections.emptyList());
         when(userBusinessMapper.insertSelective(any(UserBusiness.class))).thenReturn(1);
 
-        // SupplierService auto-grant for self and own tenant
         SupplierMapper supplierMapper = mock(SupplierMapper.class);
         SupplierMapperEx supplierMapperEx = mock(SupplierMapperEx.class);
         SupplierService supplierService = new SupplierService();
@@ -737,16 +742,6 @@ public class ChallengerSecurityRegressionTest {
         when(supplierMapper.insertSelective(any(Supplier.class))).thenReturn(1);
         when(supplierMapperEx.getSupplierByNameAndType("Acme", "客户")).thenReturn(createdCustomer);
 
-        JSONObject custObj = new JSONObject();
-        custObj.put("supplier", "Acme");
-        custObj.put("type", "客户");
-        assertEquals(1, supplierService.insertSupplier(custObj, reqWithToken(TOKEN_LOW_PRIV)));
-        verify(userBusinessMapper).insertSelective(argThat(ub ->
-                "UserCustomer".equals(ub.getType()) && "131".equals(ub.getKeyId()) && "[501]".equals(ub.getValue())));
-        verify(userBusinessMapper).insertSelective(argThat(ub ->
-                "UserCustomer".equals(ub.getType()) && "63".equals(ub.getKeyId()) && "[501]".equals(ub.getValue())));
-
-        // DepotService auto-grant for self only
         DepotMapper depotMapper = mock(DepotMapper.class);
         DepotMapperEx depotMapperEx = mock(DepotMapperEx.class);
         DepotService depotService = new DepotService();
@@ -762,37 +757,48 @@ public class ChallengerSecurityRegressionTest {
         when(depotMapper.insertSelective(any(Depot.class))).thenReturn(1);
         when(depotMapper.selectByExample(any())).thenReturn(Collections.singletonList(createdDepot));
 
-        JSONObject depotObj = new JSONObject();
-        depotObj.put("name", "MainWH");
-        assertEquals(1, depotService.insertDepot(depotObj, reqWithToken(TOKEN_LOW_PRIV)));
-        verify(userBusinessMapper).insertSelective(argThat(ub ->
-                "UserDepot".equals(ub.getType()) && "131".equals(ub.getKeyId()) && "[701]".equals(ub.getValue())));
+        ReactiveExecutor.call(lowReq, () -> {
+            JSONObject custObj = new JSONObject();
+            custObj.put("supplier", "Acme");
+            custObj.put("type", "客户");
+            assertEquals(1, supplierService.insertSupplier(custObj, lowReq));
+            verify(userBusinessMapper).insertSelective(argThat(ub ->
+                    "UserCustomer".equals(ub.getType()) && "131".equals(ub.getKeyId()) && "[501]".equals(ub.getValue())));
+            verify(userBusinessMapper).insertSelective(argThat(ub ->
+                    "UserCustomer".equals(ub.getType()) && "63".equals(ub.getKeyId()) && "[501]".equals(ub.getValue())));
 
-        // Direct abuse of internal helper for other tenants/types/tokens must fail closed
-        try {
-            userBusinessService.grantNewResourceToCurrentUserOrTenant("RoleFunctions", 131L, "[16]");
-            fail("Expected 403 for disallowed type RoleFunctions");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(403, expected.getCode());
-        }
-        try {
-            userBusinessService.grantNewResourceToCurrentUserOrTenant("UserCustomer", 999L, "[501]");
-            fail("Expected 403 for cross-tenant target userId");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(403, expected.getCode());
-        }
-        try {
-            userBusinessService.grantNewResourceToCurrentUserOrTenant("UserDepot", 63L, "[701]");
-            fail("Expected 403 for non-self UserDepot grant");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(403, expected.getCode());
-        }
-        try {
-            userBusinessService.grantNewResourceToCurrentUserOrTenant("UserCustomer", 131L, "[1][2]");
-            fail("Expected 400 for multi-token injection");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(400, expected.getCode());
-        }
+            JSONObject depotObj = new JSONObject();
+            depotObj.put("name", "MainWH");
+            assertEquals(1, depotService.insertDepot(depotObj, lowReq));
+            verify(userBusinessMapper).insertSelective(argThat(ub ->
+                    "UserDepot".equals(ub.getType()) && "131".equals(ub.getKeyId()) && "[701]".equals(ub.getValue())));
+
+            try {
+                userBusinessService.grantNewResourceToCurrentUserOrTenant("RoleFunctions", 131L, "[16]");
+                fail("Expected 403 for disallowed type RoleFunctions");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(403, expected.getCode());
+            }
+            try {
+                userBusinessService.grantNewResourceToCurrentUserOrTenant("UserCustomer", 999L, "[501]");
+                fail("Expected 403 for cross-tenant target userId");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(403, expected.getCode());
+            }
+            try {
+                userBusinessService.grantNewResourceToCurrentUserOrTenant("UserDepot", 63L, "[701]");
+                fail("Expected 403 for non-self UserDepot grant");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(403, expected.getCode());
+            }
+            try {
+                userBusinessService.grantNewResourceToCurrentUserOrTenant("UserCustomer", 131L, "[1][2]");
+                fail("Expected 400 for multi-token injection");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(400, expected.getCode());
+            }
+            return null;
+        }).block();
     }
 
     // =========================================================================
@@ -800,9 +806,8 @@ public class ChallengerSecurityRegressionTest {
     // =========================================================================
     @Test
     public void missingRoleInMenuLookupAndDisabledUserStaticAccessAreHandledSafely() throws Exception {
-        com.jsh.erp.controller.FunctionController functionController = new com.jsh.erp.controller.FunctionController();
+        FunctionController functionController = new FunctionController();
         ReflectionTestUtils.setField(functionController, "userBusinessService", userBusinessService);
-        ReflectionTestUtils.setField(functionController, "systemConfigService", systemConfigService);
         ReflectionTestUtils.setField(functionController, "functionService", functionService);
         ReflectionTestUtils.setField(functionController, "userService", userService);
 
@@ -812,21 +817,18 @@ public class ChallengerSecurityRegressionTest {
         when(mockSysCfg.getSystemConfig()).thenReturn(Collections.emptyList());
         ReflectionTestUtils.setField(functionController, "systemConfigService", mockSysCfg);
 
-        MockMvc fnMvc = MockMvcBuilders.standaloneSetup(functionController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+        WebTestClient fnClient = WebFluxTestSupport.buildClient(functionController, new GlobalExceptionHandler());
         JSONObject menuReq = new JSONObject();
         menuReq.put("pNumber", "0");
         menuReq.put("userId", "131");
-        MvcResult menuResult = fnMvc.perform(post("/function/findMenuByPNumber")
-                        .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(menuReq.toJSONString()))
-                .andReturn();
-        assertEquals(200, menuResult.getResponse().getStatus());
-        assertEquals("[]", menuResult.getResponse().getContentAsString());
+        String menuBody = fnClient.post().uri("/function/findMenuByPNumber")
+                .header(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(menuReq.toJSONString())
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody();
+        assertEquals("[]", menuBody);
 
-        // Disabled or deleted user cannot fetch static files even with an unexpired token
         Path billFile = tempFolder.getRoot().toPath().resolve("bill").resolve("63").resolve("ok.txt");
         Files.createDirectories(billFile.getParent());
         Files.write(billFile, "data".getBytes(StandardCharsets.UTF_8));
@@ -837,28 +839,26 @@ public class ChallengerSecurityRegressionTest {
         ReflectionTestUtils.setField(sysController, "userService", userService);
         ReflectionTestUtils.setField(sysController, "fileUploadType", 1L);
         ReflectionTestUtils.setField(sysController, "filePath", tempFolder.getRoot().getAbsolutePath());
-        MockMvc sysMvc = MockMvcBuilders.standaloneSetup(sysController).build();
+        ReflectionTestUtils.setField(sysController, "maxFileSize", 10485760L);
+        ReflectionTestUtils.setField(sysController, "maxRequestSize", 10485760L);
+        WebTestClient sysClient = WebFluxTestSupport.buildClient(sysController);
 
         lowPrivUser.setStatus(BusinessConstants.USER_STATUS_BANNED);
-        MvcResult bannedResp = sysMvc.perform(get("/systemConfig/static/bill/63/ok.txt")
-                        .cookie(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)))
-                .andReturn();
-        assertEquals(403, bannedResp.getResponse().getStatus());
+        sysClient.get().uri("/systemConfig/static/bill/63/ok.txt")
+                .cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isEqualTo(403);
 
         lowPrivUser.setStatus(BusinessConstants.USER_STATUS_NORMAL);
         lowPrivUser.setDeleteFlag(BusinessConstants.DELETE_FLAG_DELETED);
-        MvcResult deletedResp = sysMvc.perform(get("/systemConfig/static/bill/63/ok.txt")
-                        .cookie(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)))
-                .andReturn();
-        assertEquals(403, deletedResp.getResponse().getStatus());
+        sysClient.get().uri("/systemConfig/static/bill/63/ok.txt")
+                .cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isEqualTo(403);
 
-        // Null status must fail closed
         lowPrivUser.setDeleteFlag(null);
         lowPrivUser.setStatus(null);
-        MvcResult nullStatusResp = sysMvc.perform(get("/systemConfig/static/bill/63/ok.txt")
-                        .cookie(new Cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)))
-                .andReturn();
-        assertEquals(403, nullStatusResp.getResponse().getStatus());
+        sysClient.get().uri("/systemConfig/static/bill/63/ok.txt")
+                .cookie(RedisService.ACCESS_TOKEN, TOKEN_LOW_PRIV)
+                .exchange().expectStatus().isEqualTo(403);
         lowPrivUser.setStatus(BusinessConstants.USER_STATUS_NORMAL);
     }
 
@@ -868,7 +868,7 @@ public class ChallengerSecurityRegressionTest {
     // updateOneValueByKeyIdAndType normalization & empty value)
     // =========================================================================
     @Test
-    public void updateUserBusinessCannotFlipTypeToBypassValidation() throws Exception {
+    public void updateUserBusinessCannotFlipTypeToBypassValidation() {
         UserBusiness existing = new UserBusiness();
         existing.setId(88L);
         existing.setTenantId(63L);
@@ -881,8 +881,9 @@ public class ChallengerSecurityRegressionTest {
         flipObj.put("id", 88L);
         flipObj.put("type", "UserRole");
         flipObj.put("keyId", "131");
+        MockServerHttpRequest ownerReq = reqWithToken(TOKEN_TENANT_OWNER);
         try {
-            userBusinessService.updateUserBusiness(flipObj, reqWithToken(TOKEN_TENANT_OWNER));
+            ReactiveExecutor.call(ownerReq, () -> userBusinessService.updateUserBusiness(flipObj, ownerReq)).block();
             fail("Expected 403 when flipping UserBusiness type from UserDepot to UserRole");
         } catch (BusinessRunTimeException expected) {
             assertEquals(403, expected.getCode());
@@ -906,7 +907,11 @@ public class ChallengerSecurityRegressionTest {
         selfEdit.setUsername("Tenant Owner Updated");
         selfEdit.setRoleId(10L);
 
-        userService.updateUserAndOrgUserRel(selfEdit, reqWithToken(TOKEN_TENANT_OWNER));
+        MockServerHttpRequest ownerReq = reqWithToken(TOKEN_TENANT_OWNER);
+        ReactiveExecutor.call(ownerReq, () -> {
+            userService.updateUserAndOrgUserRel(selfEdit, ownerReq);
+            return null;
+        }).block();
         assertNull("Tenant owner roleId must be cleared so UserModal cannot fail or tamper with global role 10",
                 selfEdit.getRoleId());
         verify(userMapper).updateByPrimaryKeySelective(any(User.class));
@@ -915,88 +920,93 @@ public class ChallengerSecurityRegressionTest {
     }
 
     @Test
-    public void insertUserRejectsCaseAndWhitespaceAdminAndDuplicateLoginName() throws Exception {
-        String[] badNames = {"ADMIN", " admin ", "Admin"};
-        for (String name : badNames) {
-            JSONObject obj = new JSONObject();
-            obj.put("loginName", name);
-            obj.put("password", "e10adc3949ba59abbe56e057f20f883e");
-            try {
-                userService.insertUser(obj, reqWithToken(TOKEN_TENANT_OWNER));
-                fail("Expected rejection for loginName: " + name);
-            } catch (BusinessRunTimeException expected) {
-                assertTrue(expected.getCode() > 0);
+    public void insertUserRejectsCaseAndWhitespaceAdminAndDuplicateLoginName() {
+        MockServerHttpRequest ownerReq = reqWithToken(TOKEN_TENANT_OWNER);
+        ReactiveExecutor.call(ownerReq, () -> {
+            String[] badNames = {"ADMIN", " admin ", "Admin"};
+            for (String name : badNames) {
+                JSONObject obj = new JSONObject();
+                obj.put("loginName", name);
+                obj.put("password", "e10adc3949ba59abbe56e057f20f883e");
+                try {
+                    userService.insertUser(obj, ownerReq);
+                    fail("Expected rejection for loginName: " + name);
+                } catch (BusinessRunTimeException expected) {
+                    assertTrue(expected.getCode() > 0);
+                }
             }
-        }
 
-        // Duplicate existing loginName must be rejected by checkLoginName
-        User existing = buildUser(200L, 99L, "alice");
-        when(userMapperEx.getUserListByUserNameOrLoginName(isNull(), eq("alice")))
-                .thenReturn(Collections.singletonList(existing));
-        JSONObject dupObj = new JSONObject();
-        dupObj.put("loginName", "alice");
-        dupObj.put("password", "e10adc3949ba59abbe56e057f20f883e");
-        try {
-            userService.insertUser(dupObj, reqWithToken(TOKEN_TENANT_OWNER));
-            fail("Expected duplicate loginName rejection in insertUser");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(com.jsh.erp.constants.ExceptionConstants.USER_LOGIN_NAME_ALREADY_EXISTS_CODE,
-                    expected.getCode());
-        }
-        verify(userMapper, never()).insertSelective(any(User.class));
+            User existing = buildUser(200L, 99L, "alice");
+            when(userMapperEx.getUserListByUserNameOrLoginName(isNull(), eq("alice")))
+                    .thenReturn(Collections.singletonList(existing));
+            JSONObject dupObj = new JSONObject();
+            dupObj.put("loginName", "alice");
+            dupObj.put("password", "e10adc3949ba59abbe56e057f20f883e");
+            try {
+                userService.insertUser(dupObj, ownerReq);
+                fail("Expected duplicate loginName rejection in insertUser");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(com.jsh.erp.constants.ExceptionConstants.USER_LOGIN_NAME_ALREADY_EXISTS_CODE,
+                        expected.getCode());
+            }
+            verify(userMapper, never()).insertSelective(any(User.class));
+            return null;
+        }).block();
     }
 
     @Test
-    public void updateOneValueAndTenantChecksEnforcePluginIdEmptyValueAndSuperAdmin() throws Exception {
-        // Plugin management function 245 must be blocked for tenant admins
-        reqWithToken(TOKEN_TENANT_OWNER);
-        JSONArray roleKeys = new JSONArray();
-        roleKeys.add("16");
-        try {
-            userBusinessService.updateOneValueByKeyIdAndType("RoleFunctions", roleKeys, "245");
-            fail("Expected 403 for system-only plugin function 245");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(403, expected.getCode());
-        }
+    public void updateOneValueAndTenantChecksEnforcePluginIdEmptyValueAndSuperAdmin() {
+        MockServerHttpRequest ownerReq = reqWithToken(TOKEN_TENANT_OWNER);
+        ReactiveExecutor.call(ownerReq, () -> {
+            JSONArray roleKeys = new JSONArray();
+            roleKeys.add("16");
+            try {
+                userBusinessService.updateOneValueByKeyIdAndType("RoleFunctions", roleKeys, "245");
+                fail("Expected 403 for system-only plugin function 245");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(403, expected.getCode());
+            }
 
-        // Empty/whitespace oneValue must be rejected
-        try {
-            userBusinessService.updateOneValueByKeyIdAndType("RoleFunctions", roleKeys, "   ");
-            fail("Expected 400 for empty oneValue");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(400, expected.getCode());
-        }
+            try {
+                userBusinessService.updateOneValueByKeyIdAndType("RoleFunctions", roleKeys, "   ");
+                fail("Expected 400 for empty oneValue");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(400, expected.getCode());
+            }
 
-        // Null element in keyIds & trimmed keyId must not NPE or strip matching row
-        JSONArray paddedKeys = new JSONArray();
-        paddedKeys.add(null);
-        paddedKeys.add(" 16 ");
-        UserBusiness existingFun = new UserBusiness();
-        existingFun.setId(55L);
-        existingFun.setTenantId(63L);
-        existingFun.setType("RoleFunctions");
-        existingFun.setKeyId("16");
-        existingFun.setValue("[44][80]");
-        when(userBusinessMapperEx.getOldListByType("RoleFunctions"))
-                .thenReturn(Collections.singletonList(existingFun));
-        when(userBusinessMapperEx.getBasicDataByKeyIdAndType("16", "RoleFunctions"))
-                .thenReturn(Collections.singletonList(existingFun));
-        assertEquals(1, userBusinessService.updateOneValueByKeyIdAndType("RoleFunctions", paddedKeys, "80"));
-        verify(userBusinessMapper, never()).updateByPrimaryKeySelective(any());
+            JSONArray paddedKeys = new JSONArray();
+            paddedKeys.add(null);
+            paddedKeys.add(" 16 ");
+            UserBusiness existingFun = new UserBusiness();
+            existingFun.setId(55L);
+            existingFun.setTenantId(63L);
+            existingFun.setType("RoleFunctions");
+            existingFun.setKeyId("16");
+            existingFun.setValue("[44][80]");
+            when(userBusinessMapperEx.getOldListByType("RoleFunctions"))
+                    .thenReturn(Collections.singletonList(existingFun));
+            when(userBusinessMapperEx.getBasicDataByKeyIdAndType("16", "RoleFunctions"))
+                    .thenReturn(Collections.singletonList(existingFun));
+            assertEquals(1, userBusinessService.updateOneValueByKeyIdAndType("RoleFunctions", paddedKeys, "80"));
+            verify(userBusinessMapper, never()).updateByPrimaryKeySelective(any());
+            return null;
+        }).block();
 
-        // TenantService.checkIsNameExist and getTenant() must reject non-super-admins
-        reqWithToken(TOKEN_LOW_PRIV);
-        try {
-            tenantService.checkIsNameExist(0L, "jsh");
-            fail("Expected 403 for non-super-admin checkIsNameExist");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(403, expected.getCode());
-        }
-        try {
-            tenantService.getTenant();
-            fail("Expected 403 for non-super-admin getTenant()");
-        } catch (BusinessRunTimeException expected) {
-            assertEquals(403, expected.getCode());
-        }
+        MockServerHttpRequest lowReq = reqWithToken(TOKEN_LOW_PRIV);
+        ReactiveExecutor.call(lowReq, () -> {
+            try {
+                tenantService.checkIsNameExist(0L, "jsh");
+                fail("Expected 403 for non-super-admin checkIsNameExist");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(403, expected.getCode());
+            }
+            try {
+                tenantService.getTenant();
+                fail("Expected 403 for non-super-admin getTenant()");
+            } catch (BusinessRunTimeException expected) {
+                assertEquals(403, expected.getCode());
+            }
+            return null;
+        }).block();
     }
 }

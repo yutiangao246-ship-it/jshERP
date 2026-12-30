@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
@@ -18,11 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.*;
 
 
@@ -73,7 +73,7 @@ public class MaterialExtendService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public String saveDetials(JSONObject obj, String sortList, Long materialId, String type) throws Exception {
-        HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
+        ServerHttpRequest request = ReactiveRequestContext.currentRequest();
         JSONArray meArr = obj.getJSONArray("meList");
         JSONArray insertedJson = new JSONArray();
         JSONArray updatedJson = new JSONArray();
@@ -289,7 +289,7 @@ public class MaterialExtendService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteMaterialExtend(Long id, HttpServletRequest request)throws Exception {
+    public int deleteMaterialExtend(Long id, ServerHttpRequest request)throws Exception {
         int result =0;
         MaterialExtend materialExtend = new MaterialExtend();
         materialExtend.setId(id);
@@ -307,7 +307,7 @@ public class MaterialExtendService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteMaterialExtendByIds(String ids, HttpServletRequest request) throws Exception{
+    public int batchDeleteMaterialExtendByIds(String ids, ServerHttpRequest request) throws Exception{
         String [] idArray=ids.split(",");
         int result = 0;
         try{
@@ -318,7 +318,7 @@ public class MaterialExtendService {
         return result;
     }
 
-    public int insertMaterialExtend(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int insertMaterialExtend(JSONObject obj, ServerHttpRequest request) throws Exception{
         MaterialExtend materialExtend = JSONObject.parseObject(obj.toJSONString(), MaterialExtend.class);
         int result=0;
         try{
@@ -329,7 +329,7 @@ public class MaterialExtendService {
         return result;
     }
 
-    public int updateMaterialExtend(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateMaterialExtend(JSONObject obj, ServerHttpRequest request)throws Exception {
         MaterialExtend materialExtend = JSONObject.parseObject(obj.toJSONString(), MaterialExtend.class);
         int result=0;
         try{

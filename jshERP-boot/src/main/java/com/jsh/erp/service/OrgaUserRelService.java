@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -46,7 +46,7 @@ public class OrgaUserRelService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertOrgaUserRel(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int insertOrgaUserRel(JSONObject obj, ServerHttpRequest request) throws Exception{
         OrgaUserRel orgaUserRel = JSONObject.parseObject(obj.toJSONString(), OrgaUserRel.class);
         int result=0;
         try{
@@ -58,7 +58,7 @@ public class OrgaUserRelService {
         return result;
     }
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateOrgaUserRel(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateOrgaUserRel(JSONObject obj, ServerHttpRequest request) throws Exception{
         OrgaUserRel orgaUserRel = JSONObject.parseObject(obj.toJSONString(), OrgaUserRel.class);
         int result=0;
         try{
@@ -71,7 +71,7 @@ public class OrgaUserRelService {
         return result;
     }
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteOrgaUserRel(Long id, HttpServletRequest request)throws Exception {
+    public int deleteOrgaUserRel(Long id, ServerHttpRequest request)throws Exception {
         int result=0;
         try{
             result=orgaUserRelMapper.deleteByPrimaryKey(id);
@@ -83,7 +83,7 @@ public class OrgaUserRelService {
         return result;
     }
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteOrgaUserRel(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteOrgaUserRel(String ids, ServerHttpRequest request)throws Exception {
         List<Long> idList = StringUtil.strToLongList(ids);
         OrgaUserRelExample example = new OrgaUserRelExample();
         example.createCriteria().andIdIn(idList);

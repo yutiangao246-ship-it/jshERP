@@ -25,8 +25,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import com.jsh.erp.reactive.ReactiveExecutor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import reactor.core.publisher.Mono;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,8 +64,9 @@ public class DepotHeadController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         DepotHead depotHead = depotHeadService.getDepotHead(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(depotHead != null) {
@@ -72,12 +75,14 @@ public class DepotHeadController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String type = StringUtil.getInfo(search, "type");
         String subType = StringUtil.getInfo(search, "subType");
         String hasDebt = StringUtil.getInfo(search, "hasDebt");
@@ -99,27 +104,33 @@ public class DepotHeadController extends BaseController {
         List<DepotHeadVo4List> list = depotHeadService.select(type, subType, hasDebt, hasLastDebt, status, purchaseStatus, number, linkApply, linkNumber,
                 beginTime, endTime, materialParam, organId, creator, depotId, accountId, salesMan, remark);
         return getDataTable(list);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = depotHeadService.deleteDepotHead(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = depotHeadService.batchDeleteDepotHead(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @PostMapping(value = "/forceCloseBatch")
     @Operation(summary = "强制结单")
-    public String forceCloseBatch(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
+    public Mono<String> forceCloseBatch(@RequestBody JSONObject jsonObject, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String ids = jsonObject.getString("ids");
         int res = depotHeadService.batchForceClose(ids, request);
@@ -128,11 +139,13 @@ public class DepotHeadController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @PostMapping(value = "/forceClosePurchaseBatch")
     @Operation(summary = "强制结单-以销定购")
-    public String forceClosePurchaseBatch(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
+    public Mono<String> forceClosePurchaseBatch(@RequestBody JSONObject jsonObject, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String ids = jsonObject.getString("ids");
         int res = depotHeadService.batchForceClosePurchase(ids, request);
@@ -141,11 +154,13 @@ public class DepotHeadController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @PostMapping(value = "/batchSetLastDebt")
     @Operation(summary = "修正最终欠款")
-    public String batchSetLastDebt(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetLastDebt(@RequestBody JSONObject jsonObject, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String ids = jsonObject.getString("ids");
         int res = depotHeadService.batchSetLastDebt(ids, request);
@@ -154,11 +169,13 @@ public class DepotHeadController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @PostMapping(value = "/batchSetLastDeposit")
     @Operation(summary = "修正剩余订金")
-    public String batchSetLastDeposit(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetLastDeposit(@RequestBody JSONObject jsonObject, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String ids = jsonObject.getString("ids");
         int res = depotHeadService.batchSetLastDeposit(ids, request);
@@ -167,6 +184,7 @@ public class DepotHeadController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -177,8 +195,9 @@ public class DepotHeadController extends BaseController {
      */
     @PostMapping(value = "/batchSetStatus")
     @Operation(summary = "批量设置状态-审核或者反审核")
-    public String batchSetStatus(@RequestBody JSONObject jsonObject,
-                                 HttpServletRequest request) throws Exception{
+    public Mono<String> batchSetStatus(@RequestBody JSONObject jsonObject,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String status = jsonObject.getString("status");
         String ids = jsonObject.getString("ids");
@@ -188,6 +207,7 @@ public class DepotHeadController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -206,14 +226,14 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/findInOutDetail")
     @Operation(summary = "入库出库明细接口")
-    public BaseResponseInfo findInOutDetail(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> findInOutDetail(@RequestParam("currentPage") Integer currentPage,
                                             @RequestParam("pageSize") Integer pageSize,
                                             @RequestParam(value = "organId", required = false) Integer oId,
                                             @RequestParam("number") String number,
                                             @RequestParam("materialParam") String materialParam,
                                             @RequestParam(value = "depotId", required = false) Long depotId,
-                                            @RequestParam("beginTime") String beginTime,
-                                            @RequestParam("endTime") String endTime,
+                                            @RequestParam("beginTime") String _beginTimeParam,
+                                            @RequestParam("endTime") String _endTimeParam,
                                             @RequestParam("type") String type,
                                             @RequestParam(value = "creator", required = false) Long creator,
                                             @RequestParam(value = "categoryId", required = false) Long categoryId,
@@ -221,7 +241,11 @@ public class DepotHeadController extends BaseController {
                                             @RequestParam("remark") String remark,
                                             @RequestParam(value = "column", required = false, defaultValue = "createTime") String column,
                                             @RequestParam(value = "order", required = false, defaultValue = "desc") String order,
-                                            HttpServletRequest request)throws Exception {
+                                            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         try {
@@ -274,6 +298,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -291,19 +316,23 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/findInOutMaterialCount")
     @Operation(summary = "入库出库汇总接口")
-    public BaseResponseInfo findInOutMaterialCount(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> findInOutMaterialCount(@RequestParam("currentPage") Integer currentPage,
                                                    @RequestParam("pageSize") Integer pageSize,
                                                    @RequestParam(value = "organId", required = false) Integer oId,
                                                    @RequestParam("materialParam") String materialParam,
                                                    @RequestParam(value = "depotId", required = false) Long depotId,
                                                    @RequestParam(value = "categoryId", required = false) Long categoryId,
                                                    @RequestParam(value = "organizationId", required = false) Long organizationId,
-                                                   @RequestParam("beginTime") String beginTime,
-                                                   @RequestParam("endTime") String endTime,
+                                                   @RequestParam("beginTime") String _beginTimeParam,
+                                                   @RequestParam("endTime") String _endTimeParam,
                                                    @RequestParam("type") String type,
                                                    @RequestParam(value = "column", required = false, defaultValue = "createTime") String column,
                                                    @RequestParam(value = "order", required = false, defaultValue = "desc") String order,
-                                                   HttpServletRequest request)throws Exception {
+                                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         try {
@@ -345,6 +374,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -363,7 +393,7 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/findAllocationDetail")
     @Operation(summary = "调拨明细统计")
-    public BaseResponseInfo findallocationDetail(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> findallocationDetail(@RequestParam("currentPage") Integer currentPage,
                                                  @RequestParam("pageSize") Integer pageSize,
                                                  @RequestParam("number") String number,
                                                  @RequestParam("materialParam") String materialParam,
@@ -371,13 +401,17 @@ public class DepotHeadController extends BaseController {
                                                  @RequestParam(value = "depotIdF", required = false) Long depotIdF,
                                                  @RequestParam(value = "categoryId", required = false) Long categoryId,
                                                  @RequestParam(value = "organizationId", required = false) Long organizationId,
-                                                 @RequestParam("beginTime") String beginTime,
-                                                 @RequestParam("endTime") String endTime,
+                                                 @RequestParam("beginTime") String _beginTimeParam,
+                                                 @RequestParam("endTime") String _endTimeParam,
                                                  @RequestParam("subType") String subType,
                                                  @RequestParam("remark") String remark,
                                                  @RequestParam(value = "column", required = false, defaultValue = "createTime") String column,
                                                  @RequestParam(value = "order", required = false, defaultValue = "desc") String order,
-                                                 HttpServletRequest request)throws Exception {
+                                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         try {
@@ -433,6 +467,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -449,14 +484,18 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/getStatementAccount")
     @Operation(summary = "对账单接口")
-    public BaseResponseInfo getStatementAccount(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> getStatementAccount(@RequestParam("currentPage") Integer currentPage,
                                                  @RequestParam("pageSize") Integer pageSize,
-                                                 @RequestParam("beginTime") String beginTime,
-                                                 @RequestParam("endTime") String endTime,
+                                                 @RequestParam("beginTime") String _beginTimeParam,
+                                                 @RequestParam("endTime") String _endTimeParam,
                                                  @RequestParam(value = "organId", required = false) Integer organId,
                                                  @RequestParam(value = "hasDebt", required = false) Integer hasDebt,
                                                  @RequestParam("supplierType") String supplierType,
-                                                 HttpServletRequest request) throws Exception{
+                                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String beginTime = _beginTimeParam;
+            String endTime = _endTimeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         try {
@@ -521,6 +560,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -530,7 +570,8 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/getNeedCount")
     @Operation(summary = "获取待收款或付款的条数")
-    public BaseResponseInfo getNeedCount(@RequestParam("type") String type, HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getNeedCount(@RequestParam("type") String type, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<>();
         try {
@@ -550,6 +591,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -560,8 +602,9 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/getDetailByNumber")
     @Operation(summary = "根据编号查询单据信息")
-    public BaseResponseInfo getDetailByNumber(@RequestParam("number") String number,
-                                         HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getDetailByNumber(@RequestParam("number") String number,
+                                         ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         DepotHeadVo4List dhl = new DepotHeadVo4List();
         try {
@@ -577,6 +620,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -587,8 +631,9 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/getBillListByLinkNumber")
     @Operation(summary = "根据原单号查询关联的单据列表")
-    public BaseResponseInfo getBillListByLinkNumber(@RequestParam("number") String number,
-                                              HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getBillListByLinkNumber(@RequestParam("number") String number,
+                                              ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         DepotHead dh = new DepotHead();
         try {
@@ -601,6 +646,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -612,12 +658,14 @@ public class DepotHeadController extends BaseController {
      */
     @PostMapping(value = "/addDepotHeadAndDetail")
     @Operation(summary = "新增单据主表及单据子表信息")
-    public Object addDepotHeadAndDetail(@RequestBody DepotHeadVo4Body body, HttpServletRequest request) throws  Exception{
+    public Mono<Object> addDepotHeadAndDetail(@RequestBody DepotHeadVo4Body body, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject result = ExceptionConstants.standardSuccess();
         String beanJson = body.getInfo();
         String rows = body.getRows();
         depotHeadService.addDepotHeadAndDetail(beanJson, rows, request);
         return result;
+            });
     }
 
     /**
@@ -629,12 +677,14 @@ public class DepotHeadController extends BaseController {
      */
     @PutMapping(value = "/updateDepotHeadAndDetail")
     @Operation(summary = "更新单据主表及单据子表信息")
-    public Object updateDepotHeadAndDetail(@RequestBody DepotHeadVo4Body body, HttpServletRequest request) throws Exception{
+    public Mono<Object> updateDepotHeadAndDetail(@RequestBody DepotHeadVo4Body body, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject result = ExceptionConstants.standardSuccess();
         String beanJson = body.getInfo();
         String rows = body.getRows();
         depotHeadService.updateDepotHeadAndDetail(beanJson,rows,request);
         return result;
+            });
     }
 
     /**
@@ -644,7 +694,8 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/getBuyAndSaleStatistics")
     @Operation(summary = "统计今日采购额、昨日采购额、本月采购额、今年采购额|销售额|零售额")
-    public BaseResponseInfo getBuyAndSaleStatistics(HttpServletRequest request) {
+    public Mono<BaseResponseInfo> getBuyAndSaleStatistics(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Object> map = new HashMap<>();
@@ -666,6 +717,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -676,7 +728,8 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/getCreatorByCurrentUser")
     @Operation(summary = "根据当前用户获取操作员数组")
-    public BaseResponseInfo getCreatorByCurrentUser(HttpServletRequest request) {
+    public Mono<BaseResponseInfo> getCreatorByCurrentUser(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             String creator = depotHeadService.getCreatorByCurrentUser();
@@ -688,6 +741,7 @@ public class DepotHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -699,10 +753,11 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/debtList")
     @Operation(summary = "查询存在欠款的单据")
-    public String debtList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+    public Mono<String> debtList(@RequestParam(value = Constants.SEARCH, required = false) String search,
                            @RequestParam("currentPage") Integer currentPage,
                            @RequestParam("pageSize") Integer pageSize,
-                           HttpServletRequest request)throws Exception {
+                           ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         Long organId = StringUtil.parseStrLong(StringUtil.getInfo(search, "organId"));
         String materialParam = StringUtil.getInfo(search, "materialParam");
@@ -722,6 +777,7 @@ public class DepotHeadController extends BaseController {
             objectMap.put("total", 0);
             return returnJson(objectMap, "查找不到数据", ErpInfo.OK.code);
         }
+            });
     }
 
     /**
@@ -741,7 +797,7 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/debtExport")
     @Operation(summary = "导出存在欠款的单据")
-    public void debtExport(@RequestParam(value = "organId", required = false) Long organId,
+    public Mono<ResponseEntity<byte[]>> debtExport(@RequestParam(value = "organId", required = false) Long organId,
                            @RequestParam(value = "materialParam", required = false) String materialParam,
                            @RequestParam(value = "number", required = false) String number,
                            @RequestParam(value = "type", required = false) String type,
@@ -750,13 +806,16 @@ public class DepotHeadController extends BaseController {
                            @RequestParam(value = "endTime", required = false) String endTime,
                            @RequestParam(value = "status", required = false) String status,
                            @RequestParam(value = "mpList", required = false) String mpList,
-                           HttpServletRequest request, HttpServletResponse response)throws Exception {
-        try {
-            depotHeadService.debtExport(organId, materialParam, number, type, subType, beginTime, endTime,
-                    status, mpList, request, response);
-        } catch (Exception e) {
-            logger.error(e.getMessage(), e);
-        }
+                           ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            try {
+                return depotHeadService.debtExport(organId, materialParam, number, type, subType, beginTime, endTime,
+                        status, mpList, request);
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                return ResponseEntity.internalServerError().<byte[]>build();
+            }
+        });
     }
 
     /**
@@ -768,10 +827,11 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/waitBillList")
     @Operation(summary = "查询等待入库或出库的单据")
-    public String waitBillList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+    public Mono<String> waitBillList(@RequestParam(value = Constants.SEARCH, required = false) String search,
                            @RequestParam("currentPage") Integer currentPage,
                            @RequestParam("pageSize") Integer pageSize,
-                           HttpServletRequest request)throws Exception {
+                           ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String number = StringUtil.getInfo(search, "number");
         String materialParam = StringUtil.getInfo(search, "materialParam");
@@ -792,6 +852,7 @@ public class DepotHeadController extends BaseController {
             objectMap.put("total", 0);
             return returnJson(objectMap, "查找不到数据", ErpInfo.OK.code);
         }
+            });
     }
 
     /**
@@ -803,8 +864,9 @@ public class DepotHeadController extends BaseController {
      */
     @GetMapping(value = "/waitBillCount")
     @Operation(summary = "查询等待入库或出库的单据数量")
-    public String waitBillCount(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                               HttpServletRequest request)throws Exception {
+    public Mono<String> waitBillCount(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                               ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String number = StringUtil.getInfo(search, "number");
         String materialParam = StringUtil.getInfo(search, "materialParam");
@@ -816,6 +878,7 @@ public class DepotHeadController extends BaseController {
         long total = depotHeadService.waitBillCount(number, materialParam, type, subType, beginTime, endTime, status);
         objectMap.put("total", total);
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -827,12 +890,14 @@ public class DepotHeadController extends BaseController {
      */
     @PostMapping(value = "/batchAddDepotHeadAndDetail")
     @Operation(summary = "批量新增入库或出库单据")
-    public Object batchAddDepotHeadAndDetail(@RequestBody JSONObject jsonObject,
-                                             HttpServletRequest request) throws  Exception{
+    public Mono<Object> batchAddDepotHeadAndDetail(@RequestBody JSONObject jsonObject,
+                                             ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject result = ExceptionConstants.standardSuccess();
         String ids = jsonObject.getString("ids");
         depotHeadService.batchAddDepotHeadAndDetail(ids, request);
         return result;
+            });
     }
 
     /**
@@ -844,11 +909,13 @@ public class DepotHeadController extends BaseController {
      */
     @PutMapping(value = "/quickEdit")
     @Operation(summary = "快捷编辑单据")
-    public Object quickEdit(@RequestBody JSONObject jsonObject, HttpServletRequest request) throws Exception{
+    public Mono<Object> quickEdit(@RequestBody JSONObject jsonObject, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject result = ExceptionConstants.standardSuccess();
         Long id = jsonObject.getLong("id");
         String remark = jsonObject.getString("remark");
         depotHeadService.quickEditDepotHead(id, remark, request);
         return result;
+            });
     }
 }

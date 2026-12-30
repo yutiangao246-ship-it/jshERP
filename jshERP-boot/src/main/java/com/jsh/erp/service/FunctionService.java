@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.*;
@@ -12,11 +14,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.*;
 
 @Service
@@ -90,7 +90,7 @@ public class FunctionService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertFunction(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertFunction(JSONObject obj, ServerHttpRequest request)throws Exception {
         Function functions = JSONObject.parseObject(obj.toJSONString(), Function.class);
         int result=0;
         try{
@@ -108,7 +108,7 @@ public class FunctionService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateFunction(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateFunction(JSONObject obj, ServerHttpRequest request) throws Exception{
         Function functions = JSONObject.parseObject(obj.toJSONString(), Function.class);
         int result=0;
         try{
@@ -124,12 +124,12 @@ public class FunctionService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteFunction(Long id, HttpServletRequest request)throws Exception {
+    public int deleteFunction(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteFunctionByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteFunction(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteFunction(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteFunctionByIds(ids);
     }
 
@@ -148,7 +148,7 @@ public class FunctionService {
             if(BusinessConstants.DEFAULT_MANAGER.equals(userService.getCurrentUser().getLoginName())) {
                 result = functionMapperEx.batchDeleteFunctionByIds(new Date(), userInfo == null ? null : userInfo.getId(), idArray);
                 logService.insertLog("功能", sb.toString(),
-                        ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                        ReactiveRequestContext.currentRequest());
             }
         }catch(Exception e){
             JshException.writeFail(logger, e);

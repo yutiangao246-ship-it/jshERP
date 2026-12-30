@@ -11,7 +11,7 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.Collection;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -49,12 +49,12 @@ public class RedisService {
      * @Param: key
      * @return Object
      */
-    public Object getObjectFromSessionByKey(HttpServletRequest request, String key){
+    public Object getObjectFromSessionByKey(ServerHttpRequest request, String key){
         Object obj=null;
         if(request==null || StringUtil.isEmpty(key) || redisTemplate==null){
             return null;
         }
-        String token = request.getHeader(ACCESS_TOKEN);
+        String token = request.getHeaders().getFirst(ACCESS_TOKEN);
         if(StringUtil.isNotEmpty(token)) {
             //开启redis，用户数据放在redis中，从redis中获取
             if(redisTemplate.opsForHash().hasKey(token,key)){
@@ -169,9 +169,9 @@ public class RedisService {
      * @Param: obj
      * @return
      */
-    public void deleteObjectBySession(HttpServletRequest request, String key){
+    public void deleteObjectBySession(ServerHttpRequest request, String key){
         if(request!=null){
-            String token = request.getHeader(ACCESS_TOKEN);
+            String token = request.getHeaders().getFirst(ACCESS_TOKEN);
             if(StringUtil.isNotEmpty(token)){
                 //开启redis，用户数据放在redis中，从redis中删除
                 redisTemplate.opsForHash().delete(token, key);

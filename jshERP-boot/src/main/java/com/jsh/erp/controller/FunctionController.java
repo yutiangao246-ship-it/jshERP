@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.base.BaseController;
@@ -18,7 +24,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -50,8 +55,9 @@ public class FunctionController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Function function = functionService.getFunction(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(function != null) {
@@ -60,54 +66,66 @@ public class FunctionController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String name = StringUtil.getInfo(search, "name");
         String type = StringUtil.getInfo(search, "type");
         List<FunctionEx> list = functionService.select(name, type);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = functionService.insertFunction(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = functionService.updateFunction(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = functionService.deleteFunction(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = functionService.batchDeleteFunction(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/checkIsNameExist")
     @Operation(summary = "检查名称是否存在")
-    public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
-                                   HttpServletRequest request)throws Exception {
+    public Mono<String> checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int exist = functionService.checkIsNameExist(id, name);
         if(exist > 0) {
@@ -116,13 +134,15 @@ public class FunctionController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     @GetMapping(value = "/checkIsNumberExist")
     @Operation(summary = "检查编号是否存在")
-    public String checkIsNumberExist(@RequestParam Long id,
+    public Mono<String> checkIsNumberExist(@RequestParam Long id,
                                      @RequestParam(value ="number", required = false) String number,
-                                     HttpServletRequest request)throws Exception {
+                                     ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<String, Object>();
         int exist = functionService.checkIsNumberExist(id, number);
         if(exist > 0) {
@@ -131,6 +151,7 @@ public class FunctionController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -142,8 +163,9 @@ public class FunctionController extends BaseController {
      */
     @PostMapping(value = "/findMenuByPNumber")
     @Operation(summary = "根据父编号查询菜单")
-    public JSONArray findMenuByPNumber(@RequestBody JSONObject jsonObject,
-                              HttpServletRequest request)throws Exception {
+    public Mono<JSONArray> findMenuByPNumber(@RequestBody JSONObject jsonObject,
+                              ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String pNumber = jsonObject.getString("pNumber");
         String userId = jsonObject.getString("userId");
         //存放数据json数组
@@ -192,6 +214,7 @@ public class FunctionController extends BaseController {
             logger.error(">>>>>>>>>>>>>>>>>>>查找异常", e);
         }
         return dataArray;
+            });
     }
 
     public JSONArray getMenuByFunction(List<Function> dataList, String fc, String approvalFlag, Map<Long, Long> funIdMap, User userInfo) throws Exception {
@@ -233,8 +256,9 @@ public class FunctionController extends BaseController {
      */
     @GetMapping(value = "/findRoleFunction")
     @Operation(summary = "角色对应功能显示")
-    public JSONArray findRoleFunction(@RequestParam("UBType") String type, @RequestParam("UBKeyId") String keyId,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<JSONArray> findRoleFunction(@RequestParam("UBType") String type, @RequestParam("UBKeyId") String keyId,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONArray arr = new JSONArray();
         try {
             User userInfo = userService.getCurrentUser();
@@ -257,7 +281,7 @@ public class FunctionController extends BaseController {
                 //根据条件从列表里面移除"系统管理"
                 List<Function> dataList = new ArrayList<>();
                 for (Function fun : dataListFun) {
-                    String token = request.getHeader("X-Access-Token");
+                    String token = request.getHeaders().getFirst("X-Access-Token");
                     Long tenantId = Tools.getTenantIdByToken(token);
                     if (tenantId!=0L) {
                         if(!("系统管理").equals(fun.getName())) {
@@ -276,6 +300,7 @@ public class FunctionController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return arr;
+            });
     }
 
     public JSONArray getFunctionList(List<Function> dataList, String type, String keyId, List<Long> funIdList) throws Exception {
@@ -313,8 +338,9 @@ public class FunctionController extends BaseController {
      */
     @GetMapping(value = "/findRoleFunctionsById")
     @Operation(summary = "根据id列表查找功能信息")
-    public BaseResponseInfo findByIds(@RequestParam("roleId") Long roleId,
-                                      HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> findByIds(@RequestParam("roleId") Long roleId,
+                                      ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             List<UserBusiness> list = userBusinessService.getBasicData(roleId.toString(), "RoleFunctions");
@@ -365,5 +391,6 @@ public class FunctionController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 }

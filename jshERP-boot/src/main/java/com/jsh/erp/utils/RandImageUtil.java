@@ -1,7 +1,6 @@
 package com.jsh.erp.utils;
 
 import javax.imageio.ImageIO;
-import jakarta.servlet.http.HttpServletResponse;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -44,18 +43,6 @@ public class RandImageUtil {
      * base64 图片前缀
      */
     private static final String BASE64_PRE = "data:image/jpg;base64,";
-
-    /**
-     * 直接通过response 返回图片
-     * @param response
-     * @param resultCode
-     * @throws IOException
-     */
-    public static void generate(HttpServletResponse response, String resultCode) throws IOException {
-        BufferedImage image = getImageBuffer(resultCode);
-        // 输出图象到页面
-        ImageIO.write(image, IMG_FORMAT, response.getOutputStream());
-    }
 
     /**
      * 生成base64字符串

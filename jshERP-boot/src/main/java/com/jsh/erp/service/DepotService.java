@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
@@ -14,11 +16,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -100,7 +100,7 @@ public class DepotService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertDepot(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertDepot(JSONObject obj, ServerHttpRequest request)throws Exception {
         Depot depot = JSONObject.parseObject(obj.toJSONString(), Depot.class);
         int result=0;
         try{
@@ -131,7 +131,7 @@ public class DepotService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateDepot(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateDepot(JSONObject obj, ServerHttpRequest request) throws Exception{
         Depot depot = JSONObject.parseObject(obj.toJSONString(), Depot.class);
         int result=0;
         try{
@@ -145,12 +145,12 @@ public class DepotService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteDepot(Long id, HttpServletRequest request)throws Exception {
+    public int deleteDepot(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteDepotByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteDepot(String ids, HttpServletRequest request) throws Exception{
+    public int batchDeleteDepot(String ids, ServerHttpRequest request) throws Exception{
         return batchDeleteDepotByIds(ids);
     }
 
@@ -184,7 +184,7 @@ public class DepotService {
             result = depotMapperEx.batchDeleteDepotByIds(new Date(),userInfo==null?null:userInfo.getId(),idArray);
             //记录日志
             logService.insertLog("仓库", sb.toString(),
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
         } catch (Exception e) {
             JshException.writeFail(logger, e);
         }
@@ -234,7 +234,7 @@ public class DepotService {
             example.createCriteria().andIdEqualTo(depotId);
             depotMapper.updateByExampleSelective(depot, example);
             logService.insertLog("仓库",BusinessConstants.LOG_OPERATION_TYPE_EDIT+depotId,
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
             result = 1;
         }catch(Exception e){
             JshException.writeFail(logger, e);
@@ -365,7 +365,7 @@ public class DepotService {
     public int batchSetStatus(Boolean status, String ids)throws Exception {
         logService.insertLog("仓库",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ENABLED).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         List<Long> depotIds = StringUtil.strToLongList(ids);
         Depot depot = new Depot();
         depot.setEnabled(status);

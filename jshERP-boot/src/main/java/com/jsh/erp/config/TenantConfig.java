@@ -3,15 +3,14 @@ package com.jsh.erp.config;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
+import com.jsh.erp.reactive.ReactiveRequestContext;
+import com.jsh.erp.service.RedisService;
 import com.jsh.erp.utils.Tools;
-import jakarta.servlet.http.HttpServletRequest;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.LongValue;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -31,15 +30,11 @@ public class TenantConfig {
     )));
 
     private Long resolveCurrentTenantId() {
-        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-        if (!(attrs instanceof ServletRequestAttributes)) {
-            return 0L;
-        }
-        HttpServletRequest request = ((ServletRequestAttributes) attrs).getRequest();
+        ServerHttpRequest request = ReactiveRequestContext.currentRequest();
         if (request == null) {
             return 0L;
         }
-        String token = request.getHeader("X-Access-Token");
+        String token = request.getHeaders().getFirst(RedisService.ACCESS_TOKEN);
         return Tools.getTenantIdByToken(token);
     }
 

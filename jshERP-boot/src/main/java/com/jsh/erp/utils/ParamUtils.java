@@ -1,8 +1,6 @@
 package com.jsh.erp.utils;
 
-import jakarta.servlet.http.HttpServletRequest;
-import java.util.Collections;
-import java.util.Enumeration;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.HashMap;
 
 /**
@@ -43,14 +41,14 @@ public class ParamUtils {
         return null;
     }
 
-    public static HashMap<String, String> requestToMap(HttpServletRequest request) {
-
-        HashMap<String, String> parameterMap = new HashMap<String, String>();
-        Enumeration<String> names = request.getParameterNames();
-        if (names != null) {
-            for (String name : Collections.list(names)) {
-                parameterMap.put(name, request.getParameter(name));
-            }
+    public static HashMap<String, String> requestToMap(ServerHttpRequest request) {
+        HashMap<String, String> parameterMap = new HashMap<>();
+        if (request != null) {
+            request.getQueryParams().forEach((name, values) -> {
+                if (values != null && !values.isEmpty()) {
+                    parameterMap.put(name, values.get(0));
+                }
+            });
         }
         return parameterMap;
     }

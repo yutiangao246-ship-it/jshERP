@@ -14,10 +14,11 @@ import com.jsh.erp.utils.QueryUtils;
 import com.jsh.erp.utils.Tools;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Field;
+import java.net.InetSocketAddress;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -99,8 +100,9 @@ public class PasswordAndQueryUtilsTest {
 
         when(userMapper.selectByExample(any(UserExample.class))).thenReturn(Collections.singletonList(admin));
 
-        MockHttpServletRequest req = new MockHttpServletRequest();
-        req.setRemoteAddr("127.0.0.1");
+        MockServerHttpRequest req = MockServerHttpRequest.post("/jshERP-boot/user/login")
+                .remoteAddress(new InetSocketAddress("127.0.0.1", 12345))
+                .build();
         Map<String, Object> loginResult = userService.login(BusinessConstants.DEFAULT_MANAGER, clientPwd, req);
 
         assertEquals("user can login", loginResult.get("msgTip"));

@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.aliyun.oss.ClientException;
@@ -23,15 +25,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.FileCopyUtils;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
-import org.springframework.web.multipart.MultipartFile;
+import com.jsh.erp.reactive.UploadedFile;
+import org.springframework.http.ResponseEntity;
 
 import jakarta.annotation.Resource;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageOutputStream;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -109,7 +109,7 @@ public class SystemConfigService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertSystemConfig(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int insertSystemConfig(JSONObject obj, ServerHttpRequest request) throws Exception{
         SystemConfig systemConfig = JSONObject.parseObject(obj.toJSONString(), SystemConfig.class);
         int result=0;
         try{
@@ -124,7 +124,7 @@ public class SystemConfigService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateSystemConfig(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateSystemConfig(JSONObject obj, ServerHttpRequest request) throws Exception{
         SystemConfig systemConfig = JSONObject.parseObject(obj.toJSONString(), SystemConfig.class);
         int result=0;
         try{
@@ -139,12 +139,12 @@ public class SystemConfigService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteSystemConfig(Long id, HttpServletRequest request)throws Exception {
+    public int deleteSystemConfig(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteSystemConfigByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteSystemConfig(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteSystemConfig(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteSystemConfigByIds(ids);
     }
 
@@ -152,7 +152,7 @@ public class SystemConfigService {
     public int batchDeleteSystemConfigByIds(String ids)throws Exception {
         logService.insertLog("系统配置",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_DELETE).append(ids).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         User userInfo=userService.getCurrentUser();
         String [] idArray=ids.split(",");
         int result=0;
@@ -182,7 +182,7 @@ public class SystemConfigService {
      * @param bizPath  自定义路径
      * @return
      */
-    public String uploadLocal(MultipartFile mf, String bizPath, HttpServletRequest request) throws Exception {
+    public String uploadLocal(UploadedFile mf, String bizPath, ServerHttpRequest request) throws Exception {
         try {
             if(StringUtil.isEmpty(bizPath)){
                 bizPath = "";
@@ -191,7 +191,7 @@ public class SystemConfigService {
             if (bizPath.contains("..") || bizPath.contains("/")) {
                 throw new IllegalArgumentException("Invalid bizPath");
             }
-            String token = request.getHeader("X-Access-Token");
+            String token = request.getHeaders().getFirst("X-Access-Token");
             Long tenantId = Tools.getTenantIdByToken(token);
             bizPath = bizPath + File.separator + tenantId;
             String ctxPath = filePath;
@@ -249,7 +249,7 @@ public class SystemConfigService {
      * @param bizPath  自定义路径
      * @return
      */
-    public String uploadAliOss(MultipartFile mf, String bizPath, HttpServletRequest request) throws Exception {
+    public String uploadAliOss(UploadedFile mf, String bizPath, ServerHttpRequest request) throws Exception {
         if(StringUtil.isEmpty(bizPath)){
             bizPath = "";
         }
@@ -257,7 +257,7 @@ public class SystemConfigService {
         if (bizPath.contains("..") || bizPath.contains("/")) {
             throw new IllegalArgumentException("Invalid bizPath");
         }
-        String token = request.getHeader("X-Access-Token");
+        String token = request.getHeaders().getFirst("X-Access-Token");
         Long tenantId = Tools.getTenantIdByToken(token);
         bizPath = bizPath + "/" + tenantId;
         String endpoint = platformConfigService.getPlatformConfigByKey("aliOss_endpoint").getPlatformValue();
@@ -743,7 +743,7 @@ public class SystemConfigService {
      * @param response
      * @throws Exception
      */
-    public void exportExcelByParam(String title, String head, String tip, JSONArray arr, HttpServletResponse response) throws Exception {
+    public ResponseEntity<byte[]> exportExcelByParam(String title, String head, String tip, JSONArray arr) throws Exception {
         List<String> nameList = StringUtil.strToStringList(head);
         String[] names = StringUtil.listToStringArray(nameList);
         List<Object[]> objects = new ArrayList<>();
@@ -760,6 +760,6 @@ public class SystemConfigService {
             }
         }
         File file = ExcelUtils.exportObjectsOneSheet(fileExportTmp, title, tip, names, title, objects);
-        ExcelUtils.downloadExcel(file, file.getName(), response);
+        return ExcelUtils.toDownloadResponse(file, file.getName());
     }
 }

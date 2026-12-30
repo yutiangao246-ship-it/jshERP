@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.base.BaseController;
 import com.jsh.erp.base.TableDataInfo;
@@ -16,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +43,9 @@ public class PlatformConfigController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         PlatformConfig platformConfig = platformConfigService.getPlatformConfig(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(platformConfig != null) {
@@ -48,47 +54,58 @@ public class PlatformConfigController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String platformKey = StringUtil.getInfo(search, "platformKey");
         List<PlatformConfig> list = platformConfigService.select(platformKey);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = platformConfigService.insertPlatformConfig(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = platformConfigService.updatePlatformConfig(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = platformConfigService.deletePlatformConfig(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = platformConfigService.batchDeletePlatformConfig(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     /**
@@ -98,7 +115,8 @@ public class PlatformConfigController extends BaseController {
      */
     @GetMapping(value = "/getPlatform/name")
     @Operation(summary = "获取平台名称")
-    public String getPlatformName(HttpServletRequest request)throws Exception {
+    public Mono<String> getPlatformName(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String res;
         try {
             String platformKey = "platform_name";
@@ -109,6 +127,7 @@ public class PlatformConfigController extends BaseController {
             res = "ERP系统";
         }
         return res;
+            });
     }
 
     /**
@@ -118,7 +137,8 @@ public class PlatformConfigController extends BaseController {
      */
     @GetMapping(value = "/getPlatform/url")
     @Operation(summary = "获取官方网站地址")
-    public String getPlatformUrl(HttpServletRequest request)throws Exception {
+    public Mono<String> getPlatformUrl(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String res;
         try {
             String platformKey = "platform_url";
@@ -129,6 +149,7 @@ public class PlatformConfigController extends BaseController {
             res = "#";
         }
         return res;
+            });
     }
 
     /**
@@ -138,7 +159,8 @@ public class PlatformConfigController extends BaseController {
      */
     @GetMapping(value = "/getPlatform/registerFlag")
     @Operation(summary = "获取是否开启注册")
-    public String getPlatformRegisterFlag(HttpServletRequest request)throws Exception {
+    public Mono<String> getPlatformRegisterFlag(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String res;
         try {
             String platformKey = "register_flag";
@@ -149,6 +171,7 @@ public class PlatformConfigController extends BaseController {
             res = "#";
         }
         return res;
+            });
     }
 
     /**
@@ -158,7 +181,8 @@ public class PlatformConfigController extends BaseController {
      */
     @GetMapping(value = "/getPlatform/checkcodeFlag")
     @Operation(summary = "获取是否开启验证码")
-    public String getPlatformCheckcodeFlag(HttpServletRequest request)throws Exception {
+    public Mono<String> getPlatformCheckcodeFlag(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String res;
         try {
             String platformKey = "checkcode_flag";
@@ -169,6 +193,7 @@ public class PlatformConfigController extends BaseController {
             res = "#";
         }
         return res;
+            });
     }
 
     /**
@@ -178,7 +203,8 @@ public class PlatformConfigController extends BaseController {
      */
     @GetMapping(value = "/getPlatform/appVersion")
     @Operation(summary = "获取APP版本")
-    public String getPlatformAppVersion(HttpServletRequest request)throws Exception {
+    public Mono<String> getPlatformAppVersion(ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String res;
         try {
             String platformKey = "app_version";
@@ -189,6 +215,7 @@ public class PlatformConfigController extends BaseController {
             res = "#";
         }
         return res;
+            });
     }
 
     /**
@@ -199,8 +226,9 @@ public class PlatformConfigController extends BaseController {
      */
     @PostMapping(value = "/updatePlatformConfigByKey")
     @Operation(summary = "根据platformKey更新platformValue")
-    public String updatePlatformConfigByKey(@RequestBody JSONObject object,
-                                            HttpServletRequest request)throws Exception {
+    public Mono<String> updatePlatformConfigByKey(@RequestBody JSONObject object,
+                                            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String platformKey = object.getString("platformKey");
         String platformValue = object.getString("platformValue");
@@ -210,6 +238,7 @@ public class PlatformConfigController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -220,8 +249,9 @@ public class PlatformConfigController extends BaseController {
      */
     @GetMapping(value = "/getInfoByKey")
     @Operation(summary = "根据platformKey查询信息")
-    public BaseResponseInfo getInfoByKey(@RequestParam("platformKey") String platformKey,
-                                            HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getInfoByKey(@RequestParam("platformKey") String platformKey,
+                                            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             PlatformConfig platformConfig = platformConfigService.getInfoByKey(platformKey);
@@ -238,5 +268,6 @@ public class PlatformConfigController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 }

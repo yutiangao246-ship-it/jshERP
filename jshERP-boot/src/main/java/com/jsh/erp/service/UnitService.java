@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
@@ -18,11 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.math.BigDecimal;
 import java.util.*;
 
@@ -89,7 +89,7 @@ public class UnitService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertUnit(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertUnit(JSONObject obj, ServerHttpRequest request)throws Exception {
         Unit unit = JSONObject.parseObject(obj.toJSONString(), Unit.class);
         int result=0;
         try{
@@ -105,7 +105,7 @@ public class UnitService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateUnit(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateUnit(JSONObject obj, ServerHttpRequest request)throws Exception {
         Unit unit = JSONObject.parseObject(obj.toJSONString(), Unit.class);
         int result=0;
         try{
@@ -141,12 +141,12 @@ public class UnitService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteUnit(Long id, HttpServletRequest request)throws Exception {
+    public int deleteUnit(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteUnitByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteUnit(String ids, HttpServletRequest request) throws Exception{
+    public int batchDeleteUnit(String ids, ServerHttpRequest request) throws Exception{
         return batchDeleteUnitByIds(ids);
     }
 
@@ -175,7 +175,7 @@ public class UnitService {
             sb.append("[").append(unit.getName()).append("]");
         }
         logService.insertLog("多单位", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         User userInfo=userService.getCurrentUser();
         //校验通过执行删除操作
         try{
@@ -287,7 +287,7 @@ public class UnitService {
     public int batchSetStatus(Boolean status, String ids)throws Exception {
         logService.insertLog("多单位",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ENABLED).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         List<Long> unitIds = StringUtil.strToLongList(ids);
         Unit unit = new Unit();
         unit.setEnabled(status);

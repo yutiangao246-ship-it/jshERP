@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.datasource.entities.MaterialExtend;
@@ -15,7 +21,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,8 +42,9 @@ public class MaterialExtendController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         MaterialExtend materialExtend = materialExtendService.getMaterialExtend(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(materialExtend != null) {
@@ -47,44 +53,54 @@ public class MaterialExtendController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = materialExtendService.insertMaterialExtend(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = materialExtendService.updateMaterialExtend(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = materialExtendService.deleteMaterialExtend(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = materialExtendService.batchDeleteMaterialExtendByIds(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/getDetailList")
     @Operation(summary = "价格信息列表")
-    public BaseResponseInfo getDetailList(@RequestParam("materialId") Long materialId,
-                                          HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getDetailList(@RequestParam("materialId") Long materialId,
+                                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             List<MaterialExtendVo4List> dataList = new ArrayList<MaterialExtendVo4List>();
@@ -121,6 +137,7 @@ public class MaterialExtendController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -132,8 +149,9 @@ public class MaterialExtendController {
      */
     @GetMapping(value = "/getInfoByBarCode")
     @Operation(summary = "根据条码查询商品信息")
-    public BaseResponseInfo getInfoByBarCode(@RequestParam("barCode") String barCode,
-                                          HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getInfoByBarCode(@RequestParam("barCode") String barCode,
+                                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         try {
@@ -146,6 +164,7 @@ public class MaterialExtendController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -158,9 +177,10 @@ public class MaterialExtendController {
      */
     @GetMapping(value = "/checkIsBarCodeExist")
     @Operation(summary = "校验条码是否存在")
-    public BaseResponseInfo checkIsBarCodeExist(@RequestParam("id") Long id,
+    public Mono<BaseResponseInfo> checkIsBarCodeExist(@RequestParam("id") Long id,
                                                 @RequestParam("barCode") String barCode,
-                                             HttpServletRequest request)throws Exception {
+                                             ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<>();
         try {
@@ -178,5 +198,6 @@ public class MaterialExtendController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 }

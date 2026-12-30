@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.base.BaseController;
 import com.jsh.erp.base.TableDataInfo;
@@ -19,7 +25,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +46,9 @@ public class AccountHeadController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         AccountHead accountHead = accountHeadService.getAccountHead(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(accountHead != null) {
@@ -51,12 +57,14 @@ public class AccountHeadController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String type = StringUtil.getInfo(search, "type");
         String billNo = StringUtil.getInfo(search, "billNo");
         String beginTime = StringUtil.getInfo(search, "beginTime");
@@ -72,22 +80,27 @@ public class AccountHeadController extends BaseController {
         List<AccountHeadVo4ListEx> list = accountHeadService.select(type, billNo, beginTime, endTime, organId, creator,
                 handsPersonId, accountId, status, remark, number, inOutItemId);
         return getDataTable(list);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = accountHeadService.deleteAccountHead(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = accountHeadService.batchDeleteAccountHead(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     /**
@@ -98,8 +111,9 @@ public class AccountHeadController extends BaseController {
      */
     @PostMapping(value = "/batchSetStatus")
     @Operation(summary = "批量设置状态-审核或者反审核")
-    public String batchSetStatus(@RequestBody JSONObject jsonObject,
-                                 HttpServletRequest request) throws Exception{
+    public Mono<String> batchSetStatus(@RequestBody JSONObject jsonObject,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String status = jsonObject.getString("status");
         String ids = jsonObject.getString("ids");
@@ -109,6 +123,7 @@ public class AccountHeadController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -120,12 +135,14 @@ public class AccountHeadController extends BaseController {
      */
     @PostMapping(value = "/addAccountHeadAndDetail")
     @Operation(summary = "新增财务主表及财务子表信息")
-    public Object addAccountHeadAndDetail(@RequestBody AccountHeadVo4Body body, HttpServletRequest request) throws  Exception{
+    public Mono<Object> addAccountHeadAndDetail(@RequestBody AccountHeadVo4Body body, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject result = ExceptionConstants.standardSuccess();
         String beanJson = body.getInfo();
         String rows = body.getRows();
         accountHeadService.addAccountHeadAndDetail(beanJson,rows, request);
         return result;
+            });
     }
 
     /**
@@ -137,12 +154,14 @@ public class AccountHeadController extends BaseController {
      */
     @PutMapping(value = "/updateAccountHeadAndDetail")
     @Operation(summary = "更新财务主表及财务子表信息")
-    public Object updateAccountHeadAndDetail(@RequestBody AccountHeadVo4Body body, HttpServletRequest request) throws Exception{
+    public Mono<Object> updateAccountHeadAndDetail(@RequestBody AccountHeadVo4Body body, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject result = ExceptionConstants.standardSuccess();
         String beanJson = body.getInfo();
         String rows = body.getRows();
         accountHeadService.updateAccountHeadAndDetail(beanJson,rows,request);
         return result;
+            });
     }
 
     /**
@@ -153,8 +172,9 @@ public class AccountHeadController extends BaseController {
      */
     @GetMapping(value = "/getDetailByNumber")
     @Operation(summary = "根据编号查询单据信息")
-    public BaseResponseInfo getDetailByNumber(@RequestParam("billNo") String billNo,
-                                              HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getDetailByNumber(@RequestParam("billNo") String billNo,
+                                              ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         AccountHeadVo4ListEx ahl = new AccountHeadVo4ListEx();
         try {
@@ -170,6 +190,7 @@ public class AccountHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -180,8 +201,9 @@ public class AccountHeadController extends BaseController {
      */
     @GetMapping(value = "/getFinancialBillNoByBillId")
     @Operation(summary = "根据编号查询单据信息")
-    public BaseResponseInfo getFinancialBillNoByBillId(@RequestParam("billId") Long billId,
-                                              HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getFinancialBillNoByBillId(@RequestParam("billId") Long billId,
+                                              ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             List<AccountHead> list = accountHeadService.getFinancialBillNoByBillId(billId);
@@ -193,5 +215,6 @@ public class AccountHeadController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 }

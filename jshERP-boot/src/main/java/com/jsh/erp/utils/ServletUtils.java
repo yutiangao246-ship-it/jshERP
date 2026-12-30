@@ -1,123 +1,39 @@
 package com.jsh.erp.utils;
 
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-import java.io.IOException;
+import com.jsh.erp.reactive.ReactiveRequestContext;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 
 /**
- * 客户端工具类
- * 
- * @author ji-sheng-hua
+ * WebFlux 请求参数辅助工具类（读取当前 boundedElastic 上下文中的 ServerHttpRequest）
  */
-public class ServletUtils
-{
-    /**
-     * 定义移动端请求的所有可能类型
-     */
-    private final static String[] agent = { "Android", "iPhone", "iPod", "iPad", "Windows Phone", "MQQBrowser" };
+public class ServletUtils {
 
-    /**
-     * 获取String参数
-     */
-    public static String getParameter(String name)
-    {
-        return getRequest().getParameter(name);
+    public static String getParameter(String name) {
+        ServerHttpRequest request = getRequest();
+        return request != null ? request.getQueryParams().getFirst(name) : null;
     }
 
-    /**
-     * 获取String参数
-     */
-    public static String getParameter(String name, String defaultValue)
-    {
-        return Convert.toStr(getRequest().getParameter(name), defaultValue);
+    public static String getParameter(String name, String defaultValue) {
+        return Convert.toStr(getParameter(name), defaultValue);
     }
 
-    /**
-     * 获取Integer参数
-     */
-    public static Integer getParameterToInt(String name)
-    {
-        return Convert.toInt(getRequest().getParameter(name));
+    public static Integer getParameterToInt(String name) {
+        return Convert.toInt(getParameter(name));
     }
 
-    /**
-     * 获取Integer参数
-     */
-    public static Integer getParameterToInt(String name, Integer defaultValue)
-    {
-        return Convert.toInt(getRequest().getParameter(name), defaultValue);
+    public static Integer getParameterToInt(String name, Integer defaultValue) {
+        return Convert.toInt(getParameter(name), defaultValue);
     }
 
-    /**
-     * 获取Boolean参数
-     */
-    public static Boolean getParameterToBool(String name)
-    {
-        return Convert.toBool(getRequest().getParameter(name));
+    public static Boolean getParameterToBool(String name) {
+        return Convert.toBool(getParameter(name));
     }
 
-    /**
-     * 获取Boolean参数
-     */
-    public static Boolean getParameterToBool(String name, Boolean defaultValue)
-    {
-        return Convert.toBool(getRequest().getParameter(name), defaultValue);
+    public static Boolean getParameterToBool(String name, Boolean defaultValue) {
+        return Convert.toBool(getParameter(name), defaultValue);
     }
 
-    /**
-     * 获取request
-     */
-    public static HttpServletRequest getRequest()
-    {
-        return getRequestAttributes().getRequest();
-    }
-
-    /**
-     * 获取response
-     */
-    public static HttpServletResponse getResponse()
-    {
-        return getRequestAttributes().getResponse();
-    }
-
-    /**
-     * 获取session
-     */
-    public static HttpSession getSession()
-    {
-        return getRequest().getSession();
-    }
-
-    public static ServletRequestAttributes getRequestAttributes()
-    {
-        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-        return (ServletRequestAttributes) attributes;
-    }
-
-    /**
-     * 将字符串渲染到客户端
-     * 
-     * @param response 渲染对象
-     * @param string 待渲染的字符串
-     * @return null
-     */
-    public static String renderString(HttpServletResponse response, String string)
-    {
-        try
-        {
-            response.setContentType("application/json");
-            response.setCharacterEncoding("utf-8");
-            response.getWriter().print(string);
-        }
-        catch (IOException e)
-        {
-            e.printStackTrace();
-        }
-        return null;
+    public static ServerHttpRequest getRequest() {
+        return ReactiveRequestContext.currentRequest();
     }
 }

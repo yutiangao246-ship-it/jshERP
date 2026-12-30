@@ -18,11 +18,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+import com.jsh.erp.reactive.ReactiveExecutor;
+import com.jsh.erp.reactive.UploadedFile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.multipart.FilePart;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import reactor.core.publisher.Mono;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.util.HashMap;
 import java.util.List;
@@ -56,8 +59,9 @@ public class SupplierController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Supplier supplier = supplierService.getSupplier(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(supplier != null) {
@@ -66,12 +70,14 @@ public class SupplierController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String supplier = StringUtil.getInfo(search, "supplier");
         String type = StringUtil.getInfo(search, "type");
         String contacts = StringUtil.getInfo(search, "contacts");
@@ -79,44 +85,54 @@ public class SupplierController extends BaseController {
         String telephone = StringUtil.getInfo(search, "telephone");
         List<Supplier> list = supplierService.select(supplier, type, contacts, phonenum, telephone);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = supplierService.insertSupplier(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = supplierService.updateSupplier(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = supplierService.deleteSupplier(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = supplierService.batchDeleteSupplier(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/checkIsNameExist")
     @Operation(summary = "检查名称是否存在")
-    public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
-                                   HttpServletRequest request)throws Exception {
+    public Mono<String> checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int exist = supplierService.checkIsNameExist(id, name);
         if(exist > 0) {
@@ -125,14 +141,16 @@ public class SupplierController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     @GetMapping(value = "/checkIsNameAndTypeExist")
     @Operation(summary = "检查名称和类型是否存在")
-    public String checkIsNameAndTypeExist(@RequestParam Long id,
+    public Mono<String> checkIsNameAndTypeExist(@RequestParam Long id,
                                           @RequestParam(value ="name", required = false) String name,
                                           @RequestParam(value ="type") String type,
-                                          HttpServletRequest request)throws Exception {
+                                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int exist = supplierService.checkIsNameAndTypeExist(id, name, type);
         if(exist > 0) {
@@ -141,6 +159,7 @@ public class SupplierController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -150,8 +169,9 @@ public class SupplierController extends BaseController {
      */
     @PostMapping(value = "/findBySelect_cus")
     @Operation(summary = "查找客户信息")
-    public JSONArray findBySelectCus(@RequestBody JSONObject jsonObject,
-                                     HttpServletRequest request) {
+    public Mono<JSONArray> findBySelectCus(@RequestBody JSONObject jsonObject,
+                                     ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONArray arr = new JSONArray();
         try {
             String key = jsonObject.get("key")!=null ? jsonObject.getString("key") : null;
@@ -180,6 +200,7 @@ public class SupplierController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return arr;
+            });
     }
 
     /**
@@ -189,8 +210,9 @@ public class SupplierController extends BaseController {
      */
     @PostMapping(value = "/findBySelect_sup")
     @Operation(summary = "查找供应商信息")
-    public JSONArray findBySelectSup(@RequestBody JSONObject jsonObject,
-                                     HttpServletRequest request) throws Exception{
+    public Mono<JSONArray> findBySelectSup(@RequestBody JSONObject jsonObject,
+                                     ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONArray arr = new JSONArray();
         try {
             String key = jsonObject.get("key")!=null ? jsonObject.getString("key") : null;
@@ -212,6 +234,7 @@ public class SupplierController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return arr;
+            });
     }
 
     /**
@@ -221,8 +244,9 @@ public class SupplierController extends BaseController {
      */
     @PostMapping(value = "/findBySelect_organ")
     @Operation(summary = "查找往来单位，含供应商和客户信息")
-    public JSONArray findBySelectOrgan(@RequestBody JSONObject jsonObject,
-                                       HttpServletRequest request) throws Exception{
+    public Mono<JSONArray> findBySelectOrgan(@RequestBody JSONObject jsonObject,
+                                       ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONArray arr = new JSONArray();
         try {
             String key = jsonObject.get("key")!=null ? jsonObject.getString("key") : null;
@@ -261,6 +285,7 @@ public class SupplierController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return arr;
+            });
     }
 
     /**
@@ -270,8 +295,9 @@ public class SupplierController extends BaseController {
      */
     @PostMapping(value = "/findBySelect_retail")
     @Operation(summary = "查找会员信息")
-    public JSONArray findBySelectRetail(@RequestBody JSONObject jsonObject,
-                                        HttpServletRequest request)throws Exception {
+    public Mono<JSONArray> findBySelectRetail(@RequestBody JSONObject jsonObject,
+                                        ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONArray arr = new JSONArray();
         try {
             String key = jsonObject.get("key")!=null ? jsonObject.getString("key") : null;
@@ -294,6 +320,7 @@ public class SupplierController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return arr;
+            });
     }
 
     /**
@@ -304,8 +331,9 @@ public class SupplierController extends BaseController {
      */
     @PostMapping(value = "/batchSetStatus")
     @Operation(summary = "批量设置状态")
-    public String batchSetStatus(@RequestBody JSONObject jsonObject,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetStatus(@RequestBody JSONObject jsonObject,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Boolean status = jsonObject.getBoolean("status");
         String ids = jsonObject.getString("ids");
         Map<String, Object> objectMap = new HashMap<>();
@@ -315,6 +343,7 @@ public class SupplierController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -326,10 +355,12 @@ public class SupplierController extends BaseController {
      */
     @GetMapping(value = "/getAllEnabledCustomer")
     @Operation(summary = "获取全部启用的客户信息")
-    public TableDataInfo getAllEnabledCustomer(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                        HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getAllEnabledCustomer(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                        ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         List<SupplierSimple> list = supplierService.getAllEnabledCustomer();
         return getDataTable(list);
+            });
     }
 
     /**
@@ -341,8 +372,9 @@ public class SupplierController extends BaseController {
      */
     @GetMapping(value = "/getUserCustomerValue")
     @Operation(summary = "获取用户对应客户的关系数组")
-    public JSONObject getUserCustomerValue(@RequestParam("UBType") String type, @RequestParam("UBKeyId") String keyId,
-                                           HttpServletRequest request) throws Exception{
+    public Mono<JSONObject> getUserCustomerValue(@RequestParam("UBType") String type, @RequestParam("UBKeyId") String keyId,
+                                           ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject obj = new JSONObject();
         try {
             //获取权限信息
@@ -365,6 +397,7 @@ public class SupplierController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return obj;
+            });
     }
 
     /**
@@ -376,8 +409,9 @@ public class SupplierController extends BaseController {
      */
     @GetMapping(value = "/getBeginNeedByOrganId")
     @Operation(summary = "根据客户或供应商查询期初、期初已收等信息")
-    public BaseResponseInfo getBeginNeedByOrganId(@RequestParam("organId") Long organId,
-                                        HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getBeginNeedByOrganId(@RequestParam("organId") Long organId,
+                                        ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Map<String, Object> map = supplierService.getBeginNeedByOrganId(organId);
@@ -389,6 +423,7 @@ public class SupplierController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -400,104 +435,95 @@ public class SupplierController extends BaseController {
      */
     @PostMapping(value = "/importVendor")
     @Operation(summary = "导入供应商")
-    public BaseResponseInfo importVendor(MultipartFile file,
-                            HttpServletRequest request, HttpServletResponse response) throws Exception{
-        BaseResponseInfo res = new BaseResponseInfo();
-        try {
-            supplierService.checkFileExt(file);
-            supplierService.importVendor(file, request);
-            res.code = 200;
-            res.data = "导入成功";
-        } catch(BusinessRunTimeException e) {
-            res.code = e.getCode();
-            res.data = e.getData().get("message");
-        } catch(Exception e){
-            logger.error(e.getMessage(), e);
-            res.code = 500;
-            res.data = "导入失败";
-        }
-        return res;
+    public Mono<BaseResponseInfo> importVendor(@RequestPart("file") FilePart file, ServerHttpRequest request) {
+        return UploadedFile.from(file).flatMap(uploaded -> ReactiveExecutor.call(request, () -> {
+            BaseResponseInfo res = new BaseResponseInfo();
+            try {
+                supplierService.checkFileExt(uploaded);
+                supplierService.importVendor(uploaded, request);
+                res.code = 200;
+                res.data = "导入成功";
+            } catch (BusinessRunTimeException e) {
+                res.code = e.getCode();
+                res.data = e.getData().get("message");
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                res.code = 500;
+                res.data = "导入失败";
+            }
+            return res;
+        }));
     }
 
     /**
      * 导入客户
-     * @param file
-     * @param request
-     * @param response
-     * @return
      */
     @PostMapping(value = "/importCustomer")
     @Operation(summary = "导入客户")
-    public BaseResponseInfo importCustomer(MultipartFile file,
-                                        HttpServletRequest request, HttpServletResponse response) throws Exception{
-        BaseResponseInfo res = new BaseResponseInfo();
-        try {
-            supplierService.checkFileExt(file);
-            supplierService.importCustomer(file, request);
-            res.code = 200;
-            res.data = "导入成功";
-        } catch(BusinessRunTimeException e) {
-            res.code = e.getCode();
-            res.data = e.getData().get("message");
-        } catch(Exception e){
-            logger.error(e.getMessage(), e);
-            res.code = 500;
-            res.data = "导入失败";
-        }
-        return res;
+    public Mono<BaseResponseInfo> importCustomer(@RequestPart("file") FilePart file, ServerHttpRequest request) {
+        return UploadedFile.from(file).flatMap(uploaded -> ReactiveExecutor.call(request, () -> {
+            BaseResponseInfo res = new BaseResponseInfo();
+            try {
+                supplierService.checkFileExt(uploaded);
+                supplierService.importCustomer(uploaded, request);
+                res.code = 200;
+                res.data = "导入成功";
+            } catch (BusinessRunTimeException e) {
+                res.code = e.getCode();
+                res.data = e.getData().get("message");
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                res.code = 500;
+                res.data = "导入失败";
+            }
+            return res;
+        }));
     }
 
     /**
      * 导入会员
-     * @param file
-     * @param request
-     * @param response
-     * @return
      */
     @PostMapping(value = "/importMember")
     @Operation(summary = "导入会员")
-    public BaseResponseInfo importMember(MultipartFile file,
-                                           HttpServletRequest request, HttpServletResponse response) throws Exception{
-        BaseResponseInfo res = new BaseResponseInfo();
-        try {
-            supplierService.checkFileExt(file);
-            supplierService.importMember(file, request);
-            res.code = 200;
-            res.data = "导入成功";
-        } catch(BusinessRunTimeException e) {
-            res.code = e.getCode();
-            res.data = e.getData().get("message");
-        } catch(Exception e){
-            logger.error(e.getMessage(), e);
-            res.code = 500;
-            res.data = "导入失败";
-        }
-        return res;
+    public Mono<BaseResponseInfo> importMember(@RequestPart("file") FilePart file, ServerHttpRequest request) {
+        return UploadedFile.from(file).flatMap(uploaded -> ReactiveExecutor.call(request, () -> {
+            BaseResponseInfo res = new BaseResponseInfo();
+            try {
+                supplierService.checkFileExt(uploaded);
+                supplierService.importMember(uploaded, request);
+                res.code = 200;
+                res.data = "导入成功";
+            } catch (BusinessRunTimeException e) {
+                res.code = e.getCode();
+                res.data = e.getData().get("message");
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                res.code = 500;
+                res.data = "导入失败";
+            }
+            return res;
+        }));
     }
 
     /**
      * 生成excel表格
-     * @param supplier
-     * @param type
-     * @param phonenum
-     * @param telephone
-     * @param request
-     * @param response
-     * @return
      */
     @GetMapping(value = "/exportExcel")
-    public void exportExcel(@RequestParam(value = "supplier", required = false) String supplier,
+    public Mono<ResponseEntity<byte[]>> exportExcel(@RequestParam(value = "supplier", required = false) String supplier,
                             @RequestParam("type") String type,
                             @RequestParam(value = "phonenum", required = false) String phonenum,
                             @RequestParam(value = "telephone", required = false) String telephone,
-                            HttpServletRequest request, HttpServletResponse response) {
-        try {
-            List<Supplier> dataList = supplierService.findByAll(supplier, type, phonenum, telephone);
-            File file = supplierService.exportExcel(dataList, type);
-            ExcelUtils.downloadExcel(file, file.getName(), response);
-        } catch (Exception e) {
-            logger.error(e.getMessage(), e);
-        }
+                            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            try {
+                List<Supplier> dataList = supplierService.findByAll(supplier, type, phonenum, telephone);
+                File file = supplierService.exportExcel(dataList, type);
+                return ExcelUtils.toDownloadResponse(file, file.getName());
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                return ResponseEntity.internalServerError().<byte[]>build();
+            }
+        });
     }
 
     /**
@@ -509,8 +535,9 @@ public class SupplierController extends BaseController {
      */
     @PostMapping(value = "/batchSetAdvanceIn")
     @Operation(summary = "批量设置会员当前的预付款")
-    public String batchSetAdvanceIn(@RequestBody JSONObject jsonObject,
-                                    HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetAdvanceIn(@RequestBody JSONObject jsonObject,
+                                    ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String ids = jsonObject.getString("ids");
         Map<String, Object> objectMap = new HashMap<>();
         int res = supplierService.batchSetAdvanceIn(ids);
@@ -519,13 +546,15 @@ public class SupplierController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/getInfoByName")
     @Operation(summary = "根据名称获取信息")
-    public String getInfoByName(@RequestParam("name") String name,
+    public Mono<String> getInfoByName(@RequestParam("name") String name,
                                 @RequestParam("type") String type,
-                                HttpServletRequest request) throws Exception {
+                                ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Supplier supplier = supplierService.getInfoByName(name, type);
         Map<String, Object> objectMap = new HashMap<>();
         if(supplier != null) {
@@ -534,6 +563,7 @@ public class SupplierController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
 }

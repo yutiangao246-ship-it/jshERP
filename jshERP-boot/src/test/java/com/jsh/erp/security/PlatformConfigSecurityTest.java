@@ -12,24 +12,21 @@ import com.jsh.erp.service.UserService;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.test.web.reactive.server.WebTestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class PlatformConfigSecurityTest {
 
     private PlatformConfigMapper platformConfigMapper;
     private UserService userService;
     private PlatformConfigService platformConfigService;
-    private MockMvc mockMvc;
+    private WebTestClient webTestClient;
 
     private User regularUser;
     private User tenantOwner;
@@ -46,7 +43,7 @@ public class PlatformConfigSecurityTest {
 
         PlatformConfigController controller = new PlatformConfigController();
         ReflectionTestUtils.setField(controller, "platformConfigService", platformConfigService);
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        webTestClient = WebFluxTestSupport.buildClient(controller);
 
         regularUser = new User();
         regularUser.setId(131L);
@@ -101,10 +98,12 @@ public class PlatformConfigSecurityTest {
             when(userService.resolveCurrentUser(null)).thenReturn(caller);
             for (String key : alwaysBlockedKeys) {
                 assertNull("Expected null for blocked key=" + key, platformConfigService.getInfoByKey(key));
-                MvcResult res = mockMvc.perform(get("/platformConfig/getInfoByKey").param("platformKey", key))
-                        .andExpect(status().isOk())
-                        .andReturn();
-                JSONObject json = JSONObject.parseObject(res.getResponse().getContentAsString());
+                byte[] body = webTestClient.get()
+                        .uri(u -> u.path("/platformConfig/getInfoByKey").queryParam("platformKey", key).build())
+                        .exchange()
+                        .expectStatus().isOk()
+                        .expectBody().returnResult().getResponseBody();
+                JSONObject json = JSONObject.parseObject(new String(body, StandardCharsets.UTF_8));
                 assertEquals("Expected 403 for blocked key=" + key, 403, json.getIntValue("code"));
             }
         }
@@ -118,20 +117,24 @@ public class PlatformConfigSecurityTest {
             when(userService.resolveCurrentUser(null)).thenReturn(caller);
             for (String key : activationKeys) {
                 assertNull("Non-superadmin must not read " + key, platformConfigService.getInfoByKey(key));
-                MvcResult res = mockMvc.perform(get("/platformConfig/getInfoByKey").param("platformKey", key))
-                        .andExpect(status().isOk())
-                        .andReturn();
-                assertEquals(403, JSONObject.parseObject(res.getResponse().getContentAsString()).getIntValue("code"));
+                byte[] body = webTestClient.get()
+                        .uri(u -> u.path("/platformConfig/getInfoByKey").queryParam("platformKey", key).build())
+                        .exchange()
+                        .expectStatus().isOk()
+                        .expectBody().returnResult().getResponseBody();
+                assertEquals(403, JSONObject.parseObject(new String(body, StandardCharsets.UTF_8)).getIntValue("code"));
             }
         }
 
         when(userService.resolveCurrentUser(null)).thenReturn(superAdmin);
         for (String key : activationKeys) {
             assertNotNull("DEFAULT_MANAGER should read " + key, platformConfigService.getInfoByKey(key));
-            MvcResult res = mockMvc.perform(get("/platformConfig/getInfoByKey").param("platformKey", key))
-                    .andExpect(status().isOk())
-                    .andReturn();
-            assertEquals(200, JSONObject.parseObject(res.getResponse().getContentAsString()).getIntValue("code"));
+            byte[] body = webTestClient.get()
+                    .uri(u -> u.path("/platformConfig/getInfoByKey").queryParam("platformKey", key).build())
+                    .exchange()
+                    .expectStatus().isOk()
+                    .expectBody().returnResult().getResponseBody();
+            assertEquals(200, JSONObject.parseObject(new String(body, StandardCharsets.UTF_8)).getIntValue("code"));
         }
     }
 
@@ -155,10 +158,12 @@ public class PlatformConfigSecurityTest {
         for (String key : publicKeys) {
             PlatformConfig cfg = platformConfigService.getInfoByKey(key);
             assertNotNull("Public key should be allowed: " + key, cfg);
-            MvcResult res = mockMvc.perform(get("/platformConfig/getInfoByKey").param("platformKey", key))
-                    .andExpect(status().isOk())
-                    .andReturn();
-            assertEquals(200, JSONObject.parseObject(res.getResponse().getContentAsString()).getIntValue("code"));
+            byte[] body = webTestClient.get()
+                    .uri(u -> u.path("/platformConfig/getInfoByKey").queryParam("platformKey", key).build())
+                    .exchange()
+                    .expectStatus().isOk()
+                    .expectBody().returnResult().getResponseBody();
+            assertEquals(200, JSONObject.parseObject(new String(body, StandardCharsets.UTF_8)).getIntValue("code"));
         }
     }
 }

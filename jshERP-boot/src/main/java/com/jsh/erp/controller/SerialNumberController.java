@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.datasource.entities.DepotItem;
 import com.jsh.erp.datasource.entities.SerialNumberEx;
@@ -16,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -48,7 +53,8 @@ public class SerialNumberController {
      */
     @PostMapping("/batAddSerialNumber")
     @Operation(summary = "批量添加序列号")
-    public String batAddSerialNumber(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception{
+    public Mono<String> batAddSerialNumber(@RequestBody JSONObject jsonObject, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         String materialCode = jsonObject.getString("materialCode");
         String serialNumberPrefix = jsonObject.getString("serialNumberPrefix");
@@ -56,6 +62,7 @@ public class SerialNumberController {
         String remark = jsonObject.getString("remark");
         int insert = serialNumberService.batAddSerialNumber(materialCode,serialNumberPrefix,batAddTotal,remark);
         return returnStr(objectMap, insert);
+            });
     }
 
     /**
@@ -67,7 +74,8 @@ public class SerialNumberController {
      */
     @PostMapping(value = "/getEnableSerialNumberList")
     @Operation(summary = "获取序列号商品")
-    public BaseResponseInfo getEnableSerialNumberList(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getEnableSerialNumberList(@RequestBody JSONObject jsonObject, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<>();
         try {
@@ -129,5 +137,6 @@ public class SerialNumberController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 }

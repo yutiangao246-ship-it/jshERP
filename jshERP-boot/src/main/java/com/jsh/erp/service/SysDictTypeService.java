@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
 import com.jsh.erp.datasource.entities.SysDictData;
@@ -15,12 +17,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -207,12 +207,12 @@ public class SysDictTypeService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteDictType(Long id, HttpServletRequest request) throws Exception {
+    public int deleteDictType(Long id, ServerHttpRequest request) throws Exception {
         return batchDeleteDictTypeByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteDictType(String ids, HttpServletRequest request) throws Exception {
+    public int batchDeleteDictType(String ids, ServerHttpRequest request) throws Exception {
         return batchDeleteDictTypeByIds(ids);
     }
 
@@ -243,7 +243,7 @@ public class SysDictTypeService {
             }
             //记录日志
             logService.insertLog("字典类型", sb.toString(),
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
         } catch (Exception e) {
             JshException.writeFail(logger, e);
         }

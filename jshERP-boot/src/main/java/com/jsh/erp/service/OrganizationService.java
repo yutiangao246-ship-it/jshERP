@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
@@ -16,11 +18,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -59,7 +59,7 @@ public class OrganizationService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertOrganization(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertOrganization(JSONObject obj, ServerHttpRequest request)throws Exception {
         Organization organization = JSONObject.parseObject(obj.toJSONString(), Organization.class);
         organization.setCreateTime(new Date());
         organization.setUpdateTime(new Date());
@@ -74,7 +74,7 @@ public class OrganizationService {
         return result;
     }
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateOrganization(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateOrganization(JSONObject obj, ServerHttpRequest request)throws Exception {
         Organization organization = JSONObject.parseObject(obj.toJSONString(), Organization.class);
         organization.setUpdateTime(new Date());
         int result=0;
@@ -89,12 +89,12 @@ public class OrganizationService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteOrganization(Long id, HttpServletRequest request)throws Exception {
+    public int deleteOrganization(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteOrganizationByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteOrganization(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteOrganization(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteOrganizationByIds(ids);
     }
 
@@ -107,7 +107,7 @@ public class OrganizationService {
             sb.append("[").append(organization.getOrgAbr()).append("]");
         }
         logService.insertLog("部门", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         User userInfo=userService.getCurrentUser();
         String [] idArray=ids.split(",");
         int result=0;

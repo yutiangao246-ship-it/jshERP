@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -69,7 +69,7 @@ public class MaterialAttributeService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertMaterialAttribute(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertMaterialAttribute(JSONObject obj, ServerHttpRequest request)throws Exception {
         MaterialAttribute m = JSONObject.parseObject(obj.toJSONString(), MaterialAttribute.class);
         try{
             materialAttributeMapper.insertSelective(m);
@@ -87,7 +87,7 @@ public class MaterialAttributeService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateMaterialAttribute(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateMaterialAttribute(JSONObject obj, ServerHttpRequest request) throws Exception{
         MaterialAttribute materialAttribute = JSONObject.parseObject(obj.toJSONString(), MaterialAttribute.class);
         try{
             materialAttributeMapper.updateByPrimaryKeySelective(materialAttribute);
@@ -101,12 +101,12 @@ public class MaterialAttributeService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteMaterialAttribute(Long id, HttpServletRequest request)throws Exception {
+    public int deleteMaterialAttribute(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteMaterialAttributeByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteMaterialAttribute(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteMaterialAttribute(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteMaterialAttributeByIds(ids);
     }
 

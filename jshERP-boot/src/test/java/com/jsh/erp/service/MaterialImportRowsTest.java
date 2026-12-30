@@ -1,13 +1,13 @@
 package com.jsh.erp.service;
 
 import com.jsh.erp.constants.ExceptionConstants;
+import com.jsh.erp.reactive.UploadedFile;
 import com.jsh.erp.utils.BaseResponseInfo;
 import jxl.Workbook;
 import jxl.write.Label;
 import jxl.write.WritableSheet;
 import jxl.write.WritableWorkbook;
 import org.junit.Test;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayOutputStream;
@@ -36,7 +36,6 @@ public class MaterialImportRowsTest {
         WritableSheet sheet = workbook.createSheet("商品", 0);
         sheet.addCell(new Label(0, 0, "提示"));
         sheet.addCell(new Label(0, 1, "名称*"));
-        // 第 3 行留空，第 4 行只有空格，第 5 行起有基本单位但缺少名称
         sheet.addCell(new Label(0, 3, "   "));
         for (int i = 0; i < count; i++) {
             sheet.addCell(new Label(8, 4 + i, "件"));
@@ -47,8 +46,7 @@ public class MaterialImportRowsTest {
         MaterialService service = new MaterialService();
         ReflectionTestUtils.setField(service, "depotService", mock(DepotService.class));
         ReflectionTestUtils.setField(service, "userService", mock(UserService.class));
-        MockMultipartFile file = new MockMultipartFile("file", "goods.xls",
-                "application/vnd.ms-excel", output.toByteArray());
+        UploadedFile file = new UploadedFile("goods.xls", "application/vnd.ms-excel", output.toByteArray());
         return service.importExcel(file, null);
     }
 }

@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.MaterialProperty;
@@ -13,11 +15,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.*;
 
 @Service
@@ -108,7 +108,7 @@ public class MaterialPropertyService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertMaterialProperty(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertMaterialProperty(JSONObject obj, ServerHttpRequest request)throws Exception {
         MaterialProperty materialProperty = JSONObject.parseObject(obj.toJSONString(), MaterialProperty.class);
         int  result=0;
         try{
@@ -122,7 +122,7 @@ public class MaterialPropertyService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateMaterialProperty(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateMaterialProperty(JSONObject obj, ServerHttpRequest request)throws Exception {
         MaterialProperty materialProperty = JSONObject.parseObject(obj.toJSONString(), MaterialProperty.class);
         int  result=0;
         try{
@@ -136,12 +136,12 @@ public class MaterialPropertyService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteMaterialProperty(Long id, HttpServletRequest request)throws Exception {
+    public int deleteMaterialProperty(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteMaterialPropertyByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteMaterialProperty(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteMaterialProperty(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteMaterialPropertyByIds(ids);
     }
 
@@ -154,7 +154,7 @@ public class MaterialPropertyService {
             result = materialPropertyMapperEx.batchDeleteMaterialPropertyByIds(new Date(), userInfo == null ? null : userInfo.getId(), idArray);
             logService.insertLog("商品属性",
                     new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_DELETE).append(ids).toString(),
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
         }catch(Exception e){
             JshException.writeFail(logger, e);
         }

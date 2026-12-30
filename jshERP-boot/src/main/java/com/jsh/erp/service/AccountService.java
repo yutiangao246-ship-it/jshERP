@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.base.PageDomain;
 import com.jsh.erp.base.TableSupport;
@@ -18,11 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.util.*;
@@ -157,7 +157,7 @@ public class AccountService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertAccount(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertAccount(JSONObject obj, ServerHttpRequest request)throws Exception {
         Account account = JSONObject.parseObject(obj.toJSONString(), Account.class);
         if(account.getInitialAmount() == null) {
             account.setInitialAmount(BigDecimal.ZERO);
@@ -181,7 +181,7 @@ public class AccountService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateAccount(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateAccount(JSONObject obj, ServerHttpRequest request)throws Exception {
         Account account = JSONObject.parseObject(obj.toJSONString(), Account.class);
         int result=0;
         try{
@@ -195,12 +195,12 @@ public class AccountService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteAccount(Long id, HttpServletRequest request) throws Exception{
+    public int deleteAccount(Long id, ServerHttpRequest request) throws Exception{
         return batchDeleteAccountByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteAccount(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteAccount(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteAccountByIds(ids);
     }
 
@@ -255,7 +255,7 @@ public class AccountService {
             sb.append("[").append(account.getName()).append("]");
         }
         logService.insertLog("账户", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         User userInfo=userService.getCurrentUser();
         //校验通过执行删除操作
         try{
@@ -408,7 +408,7 @@ public class AccountService {
             example.createCriteria().andIdEqualTo(accountId);
             accountMapper.updateByExampleSelective(account, example);
             logService.insertLog("账户",BusinessConstants.LOG_OPERATION_TYPE_EDIT+accountId,
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
             result = 1;
         }catch(Exception e){
             JshException.writeFail(logger, e);
@@ -566,7 +566,7 @@ public class AccountService {
     public int batchSetStatus(Boolean status, String ids)throws Exception {
         logService.insertLog("账户",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ENABLED).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         List<Long> accountIds = StringUtil.strToLongList(ids);
         Account account = new Account();
         account.setEnabled(status);

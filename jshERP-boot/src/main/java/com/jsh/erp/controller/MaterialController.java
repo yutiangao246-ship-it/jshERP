@@ -14,11 +14,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+import com.jsh.erp.reactive.ReactiveExecutor;
+import com.jsh.erp.reactive.UploadedFile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.multipart.FilePart;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import reactor.core.publisher.Mono;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,8 +69,9 @@ public class MaterialController extends BaseController {
 
     @GetMapping(value = "/info")
     @Operation(summary = "根据id获取信息")
-    public String getList(@RequestParam("id") Long id,
-                          HttpServletRequest request) throws Exception {
+    public Mono<String> getList(@RequestParam("id") Long id,
+                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Material material = materialService.getMaterial(id);
         Map<String, Object> objectMap = new HashMap<>();
         if(material != null) {
@@ -76,12 +80,14 @@ public class MaterialController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     @GetMapping(value = "/list")
     @Operation(summary = "获取信息列表")
-    public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<TableDataInfo> getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String categoryId = StringUtil.getInfo(search, "categoryId");
         String materialParam = StringUtil.getInfo(search, "materialParam");
         String standard = StringUtil.getInfo(search, "standard");
@@ -103,44 +109,54 @@ public class MaterialController extends BaseController {
         List<MaterialVo4Unit> list = materialService.select(materialParam, standard, model, color, brand, mfrs, otherField1, otherField2,
                 otherField3, weight, expiryNum, enableSerialNumber, enableBatchNumber, position, enabled, remark, categoryId, mpList);
         return getDataTable(list);
+            });
     }
 
     @PostMapping(value = "/add")
     @Operation(summary = "新增")
-    public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> addResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = materialService.insertMaterial(obj, request);
         return returnStr(objectMap, insert);
+            });
     }
 
     @PutMapping(value = "/update")
     @Operation(summary = "修改")
-    public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
+    public Mono<String> updateResource(@RequestBody JSONObject obj, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int update = materialService.updateMaterial(obj, request);
         return returnStr(objectMap, update);
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = materialService.deleteMaterial(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = materialService.batchDeleteMaterial(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @GetMapping(value = "/checkIsNameExist")
     @Operation(summary = "检查名称是否存在")
-    public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
-                                   HttpServletRequest request)throws Exception {
+    public Mono<String> checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int exist = materialService.checkIsNameExist(id, name);
         if(exist > 0) {
@@ -149,6 +165,7 @@ public class MaterialController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -170,12 +187,13 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/checkIsExist")
     @Operation(summary = "检查商品是否存在")
-    public String checkIsExist(@RequestParam("id") Long id, @RequestParam("name") String name,
+    public Mono<String> checkIsExist(@RequestParam("id") Long id, @RequestParam("name") String name,
                                @RequestParam("model") String model, @RequestParam("color") String color,
                                @RequestParam("standard") String standard, @RequestParam("mfrs") String mfrs,
                                @RequestParam("otherField1") String otherField1, @RequestParam("otherField2") String otherField2,
                                @RequestParam("otherField3") String otherField3, @RequestParam("unit") String unit,@RequestParam("unitId") Long unitId,
-                               HttpServletRequest request)throws Exception {
+                               ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<String, Object>();
         int exist = materialService.checkIsExist(id, name, StringUtil.toNull(model), StringUtil.toNull(color),
                 StringUtil.toNull(standard), StringUtil.toNull(mfrs), StringUtil.toNull(otherField1),
@@ -186,6 +204,7 @@ public class MaterialController extends BaseController {
             objectMap.put("status", false);
         }
         return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
+            });
     }
 
     /**
@@ -197,8 +216,9 @@ public class MaterialController extends BaseController {
      */
     @PostMapping(value = "/batchSetStatus")
     @Operation(summary = "批量设置状态-启用或者禁用")
-    public String batchSetStatus(@RequestBody JSONObject jsonObject,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetStatus(@RequestBody JSONObject jsonObject,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Boolean status = jsonObject.getBoolean("status");
         String ids = jsonObject.getString("ids");
         Map<String, Object> objectMap = new HashMap<>();
@@ -208,6 +228,7 @@ public class MaterialController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -218,7 +239,8 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/findById")
     @Operation(summary = "根据id来查询商品名称")
-    public BaseResponseInfo findById(@RequestParam("id") Long id, HttpServletRequest request) throws Exception{
+    public Mono<BaseResponseInfo> findById(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             List<MaterialVo4Unit> list = materialService.findById(id);
@@ -230,6 +252,7 @@ public class MaterialController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -240,9 +263,10 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/findByIdWithBarCode")
     @Operation(summary = "根据meId来查询商品名称")
-    public BaseResponseInfo findByIdWithBarCode(@RequestParam("meId") Long meId,
+    public Mono<BaseResponseInfo> findByIdWithBarCode(@RequestParam("meId") Long meId,
                                                 @RequestParam("mpList") String mpList,
-                                                HttpServletRequest request) throws Exception{
+                                                ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             String[] mpArr = mpList.split(",");
@@ -260,6 +284,7 @@ public class MaterialController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -270,8 +295,9 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/getMaterialByParam")
     @Operation(summary = "根据关键词查找商品信息")
-    public BaseResponseInfo getMaterialByParam(@RequestParam("q") String q,
-                                   HttpServletRequest request) throws Exception{
+    public Mono<BaseResponseInfo> getMaterialByParam(@RequestParam("q") String q,
+                                   ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             JSONArray arr = materialService.getMaterialByParam(q);
@@ -283,6 +309,7 @@ public class MaterialController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -293,7 +320,7 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/findBySelect")
     @Operation(summary = "查找商品信息")
-    public JSONObject findBySelect(@RequestParam(value = "categoryId", required = false) Long categoryId,
+    public Mono<JSONObject> findBySelect(@RequestParam(value = "categoryId", required = false) Long categoryId,
                                   @RequestParam(value = "q", required = false) String q,
                                   @RequestParam(value = "standardOrModel", required = false) String standardOrModel,
                                   @RequestParam(value = "mpList", required = false) String mpList,
@@ -308,7 +335,8 @@ public class MaterialController extends BaseController {
                                   @RequestParam(value = "enableBatchNumber", required = false) String enableBatchNumber,
                                   @RequestParam("page") Integer currentPage,
                                   @RequestParam("rows") Integer pageSize,
-                                  HttpServletRequest request) throws Exception{
+                                  ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject object = new JSONObject();
         try {
             String[] mpArr = new String[]{};
@@ -395,6 +423,7 @@ public class MaterialController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return object;
+            });
     }
 
     /**
@@ -406,9 +435,10 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/getMaterialByMeId")
     @Operation(summary = "根据商品id查找商品信息")
-    public JSONObject getMaterialByMeId(@RequestParam(value = "meId", required = false) Long meId,
+    public Mono<JSONObject> getMaterialByMeId(@RequestParam(value = "meId", required = false) Long meId,
                                         @RequestParam("mpList") String mpList,
-                                        HttpServletRequest request) throws Exception{
+                                        ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         JSONObject item = new JSONObject();
         try {
             String[] mpArr = mpList.split(",");
@@ -442,6 +472,7 @@ public class MaterialController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return item;
+            });
     }
 
     /**
@@ -461,7 +492,7 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/exportExcel")
     @Operation(summary = "生成excel表格")
-    public void exportExcel(@RequestParam(value = "categoryId", required = false) String categoryId,
+    public Mono<ResponseEntity<byte[]>> exportExcel(@RequestParam(value = "categoryId", required = false) String categoryId,
                             @RequestParam(value = "materialParam", required = false) String materialParam,
                             @RequestParam(value = "color", required = false) String color,
                             @RequestParam(value = "materialOther", required = false) String materialOther,
@@ -472,65 +503,60 @@ public class MaterialController extends BaseController {
                             @RequestParam(value = "enableBatchNumber", required = false) String enableBatchNumber,
                             @RequestParam(value = "remark", required = false) String remark,
                             @RequestParam(value = "mpList", required = false) String mpList,
-                            HttpServletRequest request, HttpServletResponse response) {
-        try {
-            materialService.exportExcel(StringUtil.toNull(categoryId), StringUtil.toNull(materialParam), StringUtil.toNull(color),
-                    StringUtil.toNull(materialOther), StringUtil.toNull(weight),
-                    StringUtil.toNull(expiryNum), StringUtil.toNull(enabled), StringUtil.toNull(enableSerialNumber),
-                    StringUtil.toNull(enableBatchNumber), StringUtil.toNull(remark), mpList, response);
-        } catch (Exception e) {
-            logger.error(e.getMessage(), e);
-        }
+                            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            try {
+                return materialService.exportExcel(StringUtil.toNull(categoryId), StringUtil.toNull(materialParam), StringUtil.toNull(color),
+                        StringUtil.toNull(materialOther), StringUtil.toNull(weight),
+                        StringUtil.toNull(expiryNum), StringUtil.toNull(enabled), StringUtil.toNull(enableSerialNumber),
+                        StringUtil.toNull(enableBatchNumber), StringUtil.toNull(remark), mpList);
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+                return ResponseEntity.internalServerError().<byte[]>build();
+            }
+        });
     }
 
     /**
      * excel表格导入产品（含初始库存）
-     * @param file
-     * @param request
-     * @param response
-     * @return
      */
     @PostMapping(value = "/importExcel")
     @Operation(summary = "excel表格导入产品")
-    public BaseResponseInfo importExcel(MultipartFile file,
-                            HttpServletRequest request, HttpServletResponse response) throws Exception{
-        BaseResponseInfo res = new BaseResponseInfo();
-        try {
-            res = materialService.importExcel(file, request);
-        } catch (Exception e) {
-            logger.error(e.getMessage(), e);
-        }
-        return res;
+    public Mono<BaseResponseInfo> importExcel(@RequestPart("file") FilePart file, ServerHttpRequest request) {
+        return UploadedFile.from(file)
+                .flatMap(uploaded -> ReactiveExecutor.call(request, () -> {
+                    BaseResponseInfo res = new BaseResponseInfo();
+                    try {
+                        res = materialService.importExcel(uploaded, request);
+                    } catch (Exception e) {
+                        logger.error(e.getMessage(), e);
+                    }
+                    return res;
+                }));
     }
 
     /**
      * 获取商品序列号
-     * @param q
-     * @param currentPage
-     * @param pageSize
-     * @param request
-     * @param response
-     * @return
-     * @throws Exception
      */
     @GetMapping(value = "/getMaterialEnableSerialNumberList")
     @Operation(summary = "获取商品序列号")
-    public JSONObject getMaterialEnableSerialNumberList(
+    public Mono<JSONObject> getMaterialEnableSerialNumberList(
                                 @RequestParam(value = "q", required = false) String q,
                                 @RequestParam("page") Integer currentPage,
                                 @RequestParam("rows") Integer pageSize,
-                                HttpServletRequest request,
-                                HttpServletResponse response)throws Exception {
-        JSONObject object= new JSONObject();
-        try {
-            List<MaterialVo4Unit> list = materialService.getMaterialEnableSerialNumberList(q, (currentPage-1)*pageSize, pageSize);
-            Long count = materialService.getMaterialEnableSerialNumberCount(q);
-            object.put("rows", list);
-            object.put("total", count);
-        } catch (Exception e) {
-            logger.error(e.getMessage(), e);
-        }
-        return object;
+                                ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            JSONObject object = new JSONObject();
+            try {
+                List<MaterialVo4Unit> list = materialService.getMaterialEnableSerialNumberList(q, (currentPage - 1) * pageSize, pageSize);
+                Long count = materialService.getMaterialEnableSerialNumberCount(q);
+                object.put("rows", list);
+                object.put("total", count);
+            } catch (Exception e) {
+                logger.error(e.getMessage(), e);
+            }
+            return object;
+        });
     }
 
     /**
@@ -540,7 +566,8 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/getMaxBarCode")
     @Operation(summary = "获取最大条码")
-    public BaseResponseInfo getMaxBarCode() throws Exception {
+    public Mono<BaseResponseInfo> getMaxBarCode() {
+        return ReactiveExecutor.call(() -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         String barCode = materialService.getMaxBarCode();
@@ -548,6 +575,7 @@ public class MaterialController extends BaseController {
         res.code = 200;
         res.data = map;
         return res;
+            });
     }
 
     /**
@@ -557,7 +585,8 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/getMaterialNameList")
     @Operation(summary = "商品名称模糊匹配")
-    public JSONArray getMaterialNameList() throws Exception {
+    public Mono<JSONArray> getMaterialNameList() {
+        return ReactiveExecutor.call(() -> {
         JSONArray arr = new JSONArray();
         try {
             List<String> list = materialService.getMaterialNameList();
@@ -571,6 +600,7 @@ public class MaterialController extends BaseController {
             logger.error(e.getMessage(), e);
         }
         return arr;
+            });
     }
 
     /**
@@ -580,12 +610,15 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/getMaterialByBarCode")
     @Operation(summary = "根据条码查询商品信息")
-    public BaseResponseInfo getMaterialByBarCode(@RequestParam("barCode") String barCode,
+    public Mono<BaseResponseInfo> getMaterialByBarCode(@RequestParam("barCode") String _barCodeParam,
                                           @RequestParam(value = "organId", required = false) Long organId,
                                           @RequestParam(value = "depotId", required = false) Long depotId,
                                           @RequestParam("mpList") String mpList,
                                           @RequestParam(required = false, value = "prefixNo") String prefixNo,
-                                          HttpServletRequest request) throws Exception {
+                                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
+            String barCode = _barCodeParam;
+
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             Long userId = userService.getUserId(request);
@@ -700,6 +733,7 @@ public class MaterialController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -738,7 +772,7 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/getListWithStock")
     @Operation(summary = "商品库存查询")
-    public BaseResponseInfo getListWithStock(@RequestParam("currentPage") Integer currentPage,
+    public Mono<BaseResponseInfo> getListWithStock(@RequestParam("currentPage") Integer currentPage,
                                              @RequestParam("pageSize") Integer pageSize,
                                              @RequestParam(value = "depotIds", required = false) String depotIds,
                                              @RequestParam(value = "categoryId", required = false) Long categoryId,
@@ -747,7 +781,8 @@ public class MaterialController extends BaseController {
                                              @RequestParam("zeroStock") Integer zeroStock,
                                              @RequestParam(value = "column", required = false, defaultValue = "createTime") String column,
                                              @RequestParam(value = "order", required = false, defaultValue = "desc") String order,
-                                             HttpServletRequest request)throws Exception {
+                                             ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<>();
         try {
@@ -798,6 +833,7 @@ public class MaterialController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -809,8 +845,9 @@ public class MaterialController extends BaseController {
      */
     @PostMapping(value = "/batchSetMaterialCurrentStock")
     @Operation(summary = "批量设置商品当前的实时库存（按每个仓库）")
-    public String batchSetMaterialCurrentStock(@RequestBody JSONObject jsonObject,
-                                 HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetMaterialCurrentStock(@RequestBody JSONObject jsonObject,
+                                 ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String ids = jsonObject.getString("ids");
         Map<String, Object> objectMap = new HashMap<>();
         List<Depot> depotList = depotService.getAllList();
@@ -823,6 +860,7 @@ public class MaterialController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -834,8 +872,9 @@ public class MaterialController extends BaseController {
      */
     @PostMapping(value = "/batchSetMaterialCurrentUnitPrice")
     @Operation(summary = "批量设置商品当前的成本价")
-    public String batchSetMaterialCurrentUnitPrice(@RequestBody JSONObject jsonObject,
-                                               HttpServletRequest request)throws Exception {
+    public Mono<String> batchSetMaterialCurrentUnitPrice(@RequestBody JSONObject jsonObject,
+                                               ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         String ids = jsonObject.getString("ids");
         Map<String, Object> objectMap = new HashMap<>();
         int res = materialService.batchSetMaterialCurrentUnitPrice(ids);
@@ -844,6 +883,7 @@ public class MaterialController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -855,8 +895,9 @@ public class MaterialController extends BaseController {
      */
     @PostMapping(value = "/batchUpdate")
     @Operation(summary = "批量更新商品信息")
-    public String batchUpdate(@RequestBody JSONObject jsonObject,
-                              HttpServletRequest request)throws Exception {
+    public Mono<String> batchUpdate(@RequestBody JSONObject jsonObject,
+                              ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int res = materialService.batchUpdate(jsonObject);
         if(res > 0) {
@@ -864,6 +905,7 @@ public class MaterialController extends BaseController {
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);
         }
+            });
     }
 
     /**
@@ -872,7 +914,8 @@ public class MaterialController extends BaseController {
      */
     @PostMapping(value = "/changeNameToPinYin")
     @Operation(summary = "转换名称为拼音")
-    public BaseResponseInfo changeNameToPinYin(@RequestBody JSONObject jsonObject)throws Exception {
+    public Mono<BaseResponseInfo> changeNameToPinYin(@RequestBody JSONObject jsonObject) {
+        return ReactiveExecutor.call(() -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             String name = jsonObject.getString("name");
@@ -884,6 +927,7 @@ public class MaterialController extends BaseController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 
     /**
@@ -894,11 +938,13 @@ public class MaterialController extends BaseController {
      */
     @GetMapping(value = "/getMaterialDepotStock")
     @Operation(summary = "根据仓库和商品查询库存分布情况")
-    public TableDataInfo getMaterialDepotStock(
+    public Mono<TableDataInfo> getMaterialDepotStock(
             @RequestParam(value = "depotIds",required = false) String depotIds,
             @RequestParam("materialId") Long mId,
-            HttpServletRequest request)throws Exception {
+            ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         List<MaterialDepotStock> list = materialService.getMaterialDepotStock(depotIds, mId, request);
         return getDataTable(list);
+            });
     }
 }

@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
@@ -22,12 +24,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.ResponseEntity;
 import java.io.File;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -109,7 +109,7 @@ public class DepotHeadService {
            String beginTime, String endTime, String materialParam, Long organId, Long creator, Long depotId, Long accountId, String salesMan, String remark) throws Exception {
         List<DepotHeadVo4List> list = new ArrayList<>();
         try{
-            HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
+            ServerHttpRequest request = ReactiveRequestContext.currentRequest();
             Long userId = userService.getUserId(request);
             String priceLimit = userService.getRoleTypeByUserId(userId).getPriceLimit();
             String billCategory = getBillCategory(subType);
@@ -367,7 +367,7 @@ public class DepotHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertDepotHead(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertDepotHead(JSONObject obj, ServerHttpRequest request)throws Exception {
         DepotHead depotHead = JSONObject.parseObject(obj.toJSONString(), DepotHead.class);
         depotHead.setCreateTime(new Timestamp(System.currentTimeMillis()));
         depotHead.setStatus(BusinessConstants.BILLS_STATUS_UN_AUDIT);
@@ -382,7 +382,7 @@ public class DepotHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateDepotHead(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateDepotHead(JSONObject obj, ServerHttpRequest request) throws Exception{
         DepotHead depotHead = JSONObject.parseObject(obj.toJSONString(), DepotHead.class);
         DepotHead dh=null;
         try{
@@ -404,12 +404,12 @@ public class DepotHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteDepotHead(Long id, HttpServletRequest request)throws Exception {
+    public int deleteDepotHead(Long id, ServerHttpRequest request)throws Exception {
         return batchDeleteBillByIds(id.toString());
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteDepotHead(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteDepotHead(String ids, ServerHttpRequest request)throws Exception {
         return batchDeleteBillByIds(ids);
     }
 
@@ -556,7 +556,7 @@ public class DepotHeadService {
         //逻辑删除文件
         systemConfigService.deleteFileByPathList(pathList);
         logService.insertLog("单据", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
         return 1;
     }
 
@@ -612,7 +612,7 @@ public class DepotHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchForceClose(String ids, HttpServletRequest request) throws Exception {
+    public int batchForceClose(String ids, ServerHttpRequest request) throws Exception {
         int result = 0;
         StringBuilder billNoStr = new StringBuilder();
         List<Long> idList = StringUtil.strToLongList(ids);
@@ -640,14 +640,14 @@ public class DepotHeadService {
             String billNos = billNoStr.toString();
             if(StringUtil.isNotEmpty(billNos)) {
                 logService.insertLog("单据", "强制结单：" + billNos,
-                        ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                        ReactiveRequestContext.currentRequest());
             }
         }
         return result;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchForceClosePurchase(String ids, HttpServletRequest request) throws Exception {
+    public int batchForceClosePurchase(String ids, ServerHttpRequest request) throws Exception {
         int result = 0;
         StringBuilder billNoStr = new StringBuilder();
         List<Long> idList = StringUtil.strToLongList(ids);
@@ -675,14 +675,14 @@ public class DepotHeadService {
             String billNos = billNoStr.toString();
             if(StringUtil.isNotEmpty(billNos)) {
                 logService.insertLog("单据", "强制结单-以销定购：" + billNos,
-                        ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                        ReactiveRequestContext.currentRequest());
             }
         }
         return result;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchSetLastDebt(String ids, HttpServletRequest request) throws Exception {
+    public int batchSetLastDebt(String ids, ServerHttpRequest request) throws Exception {
         int result = 0;
         StringBuilder billNoStr = new StringBuilder();
         List<Long> idList = StringUtil.strToLongList(ids);
@@ -700,13 +700,13 @@ public class DepotHeadService {
         String billNos = billNoStr.toString();
         if(StringUtil.isNotEmpty(billNos)) {
             logService.insertLog("单据", "修正最终欠款：" + billNos,
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
         }
         return result;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchSetLastDeposit(String ids, HttpServletRequest request) throws Exception {
+    public int batchSetLastDeposit(String ids, ServerHttpRequest request) throws Exception {
         int result = 0;
         StringBuilder billNoStr = new StringBuilder();
         List<Long> idList = StringUtil.strToLongList(ids);
@@ -725,7 +725,7 @@ public class DepotHeadService {
         String billNos = billNoStr.toString();
         if(StringUtil.isNotEmpty(billNos)) {
             logService.insertLog("单据", "修正剩余订金：" + billNos,
-                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                    ReactiveRequestContext.currentRequest());
         }
         return result;
     }
@@ -821,7 +821,7 @@ public class DepotHeadService {
                 String statusStr = status.equals("1")?"[审核]":"[反审核]";
                 logService.insertLog("单据",
                         new StringBuffer(statusStr).append(String.join(", ", noList)).toString(),
-                        ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                        ReactiveRequestContext.currentRequest());
             }
         }
         return result;
@@ -1064,7 +1064,7 @@ public class DepotHeadService {
                 1, supplierType, type, subType,typeBack, subTypeBack, billType);
     }
 
-    public List<DepotHeadVo4List> getDetailByNumber(String number, HttpServletRequest request)throws Exception {
+    public List<DepotHeadVo4List> getDetailByNumber(String number, ServerHttpRequest request)throws Exception {
         List<DepotHeadVo4List> resList = new ArrayList<>();
         try{
             Long userId = userService.getUserId(request);
@@ -1216,7 +1216,7 @@ public class DepotHeadService {
      */
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public void addDepotHeadAndDetail(String beanJson, String rows,
-                                      HttpServletRequest request) throws Exception {
+                                      ServerHttpRequest request) throws Exception {
         /**处理单据主表数据*/
         DepotHead depotHead = JSONObject.parseObject(beanJson, DepotHead.class);
         //判断用户是否已经登录过，登录过不再处理
@@ -1314,7 +1314,7 @@ public class DepotHeadService {
         String statusStr = depotHead.getStatus().equals("1")?"[审核]":"";
         logService.insertLog("单据",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ADD).append(depotHead.getNumber()).append(statusStr).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
     }
 
     /**
@@ -1325,7 +1325,7 @@ public class DepotHeadService {
      * @throws Exception
      */
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void updateDepotHeadAndDetail(String beanJson, String rows,HttpServletRequest request)throws Exception {
+    public void updateDepotHeadAndDetail(String beanJson, String rows,ServerHttpRequest request)throws Exception {
         /**更新单据主表信息*/
         DepotHead depotHead = JSONObject.parseObject(beanJson, DepotHead.class);
         //判断用户是否已经登录过，登录过不再处理
@@ -1425,7 +1425,7 @@ public class DepotHeadService {
         String statusStr = depotHead.getStatus().equals("1")?"[审核]":"";
         logService.insertLog("单据",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_EDIT).append(depotHead.getNumber()).append(statusStr).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
     }
 
     /**
@@ -1482,7 +1482,7 @@ public class DepotHeadService {
     }
 
     public Map<String, Object> getBuyAndSaleStatistics(String today, String monthFirstDay, String yesterdayBegin, String yesterdayEnd,
-                                                       String yearBegin, String yearEnd, HttpServletRequest request) throws Exception {
+                                                       String yearBegin, String yearEnd, ServerHttpRequest request) throws Exception {
         Long userId = userService.getUserId(request);
         String priceLimit = userService.getRoleTypeByUserId(userId).getPriceLimit();
         Boolean forceFlag = systemConfigService.getForceApprovalFlag();
@@ -1628,9 +1628,9 @@ public class DepotHeadService {
         return total;
     }
 
-    public void debtExport(Long organId, String materialParam, String number, String type, String subType,
+    public ResponseEntity<byte[]> debtExport(Long organId, String materialParam, String number, String type, String subType,
                            String beginTime, String endTime, String status, String mpList,
-                           HttpServletRequest request, HttpServletResponse response) {
+                           ServerHttpRequest request) {
         try {
             Long userId = userService.getUserId(request);
             String priceLimit = userService.getRoleTypeByUserId(userId).getPriceLimit();
@@ -1748,9 +1748,10 @@ public class DepotHeadService {
             }
             wtwb.write();
             wtwb.close();
-            ExcelUtils.downloadExcel(file, file.getName(), response);
+            return ExcelUtils.toDownloadResponse(file, file.getName());
         } catch(Exception e){
             JshException.readFail(logger, e);
+            return ResponseEntity.internalServerError().build();
         }
     }
 
@@ -1916,7 +1917,7 @@ public class DepotHeadService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void batchAddDepotHeadAndDetail(String ids, HttpServletRequest request) throws Exception {
+    public void batchAddDepotHeadAndDetail(String ids, ServerHttpRequest request) throws Exception {
         List<DepotHead> dhList = getDepotHeadListByIds(ids);
         StringBuilder sb = new StringBuilder();
         User userInfo=userService.getCurrentUser();
@@ -1990,7 +1991,7 @@ public class DepotHeadService {
         }
         logService.insertLog("单据",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_BATCH_ADD).append(sb).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+                ReactiveRequestContext.currentRequest());
     }
 
     /**
@@ -2000,7 +2001,7 @@ public class DepotHeadService {
      * @param request 请求对象
      */
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public void quickEditDepotHead(Long id, String remark, HttpServletRequest request) throws Exception {
+    public void quickEditDepotHead(Long id, String remark, ServerHttpRequest request) throws Exception {
         try {
             // 查询单据获取编号
             DepotHead oldDepotHead = depotHeadMapper.selectByPrimaryKey(id);

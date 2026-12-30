@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.jsh.erp.base.AjaxResult;
 import com.jsh.erp.base.BaseController;
 import com.jsh.erp.base.TableDataInfo;
@@ -15,7 +21,6 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +46,8 @@ public class SysDictTypeController extends BaseController {
 
     @Operation(summary = "获取字典分页列表")
     @GetMapping("/list")
-    public TableDataInfo list(@RequestParam(value = Constants.SEARCH, required = false) String search) {
+    public Mono<TableDataInfo> list(@RequestParam(value = Constants.SEARCH, required = false) String search) {
+        return ReactiveExecutor.call(() -> {
         SysDictType dictType = new SysDictType();
         dictType.setDictName(StringUtil.getInfo(search, "dictName"));
         dictType.setDictType(StringUtil.getInfo(search, "dictType"));
@@ -52,6 +58,7 @@ public class SysDictTypeController extends BaseController {
         dictType.setParams(params);
         List<SysDictType> list = dictTypeService.selectDictTypeList(dictType);
         return getDataTable(list);
+            });
     }
 
     /**
@@ -59,8 +66,10 @@ public class SysDictTypeController extends BaseController {
      */
     @Operation(summary = "查询字典类型详细")
     @GetMapping(value = "/{dictId}")
-    public AjaxResult getInfo(@PathVariable Long dictId) {
+    public Mono<AjaxResult> getInfo(@PathVariable Long dictId) {
+        return ReactiveExecutor.call(() -> {
         return success(dictTypeService.selectDictTypeById(dictId));
+            });
     }
 
     /**
@@ -68,13 +77,15 @@ public class SysDictTypeController extends BaseController {
      */
     @Operation(summary = "新增字典类型")
     @PostMapping(value = "/add")
-    public String add(@Validated @RequestBody SysDictType dict) throws Exception {
+    public Mono<String> add(@Validated @RequestBody SysDictType dict) {
+        return ReactiveExecutor.call(() -> {
         Map<String, Object> objectMap = new HashMap<>();
         if (!dictTypeService.checkDictTypeUnique(dict)) {
             return returnJson(objectMap, "新增字典'" + dict.getDictName() + "'失败，字典类型已存在", ErpInfo.ERROR.code);
         }
         dict.setCreateBy(userService.getCurrentUser().getLoginName());
         return returnStr(objectMap, dictTypeService.insertDictType(dict));
+            });
     }
 
     /**
@@ -82,29 +93,35 @@ public class SysDictTypeController extends BaseController {
      */
     @Operation(summary = "修改字典类型")
     @PutMapping(value = "/update")
-    public String edit(@Validated @RequestBody SysDictType dict) throws Exception {
+    public Mono<String> edit(@Validated @RequestBody SysDictType dict) {
+        return ReactiveExecutor.call(() -> {
         Map<String, Object> objectMap = new HashMap<>();
         if (!dictTypeService.checkDictTypeUnique(dict)) {
             return returnJson(objectMap, "修改字典'" + dict.getDictName() + "'失败，字典类型已存在", ErpInfo.ERROR.code);
         }
         dict.setUpdateBy(userService.getCurrentUser().getLoginName());
         return returnStr(objectMap, dictTypeService.updateDictType(dict));
+            });
     }
 
     @DeleteMapping(value = "/delete")
     @Operation(summary = "删除")
-    public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
+    public Mono<String> deleteResource(@RequestParam("id") Long id, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = dictTypeService.deleteDictType(id, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     @DeleteMapping(value = "/deleteBatch")
     @Operation(summary = "批量删除")
-    public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
+    public Mono<String> batchDeleteResource(@RequestParam("ids") String ids, ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         Map<String, Object> objectMap = new HashMap<>();
         int delete = dictTypeService.batchDeleteDictType(ids, request);
         return returnStr(objectMap, delete);
+            });
     }
 
     /**
@@ -112,9 +129,11 @@ public class SysDictTypeController extends BaseController {
      */
     @Operation(summary = "刷新字典缓存")
     @DeleteMapping("/refreshCache")
-    public AjaxResult refreshCache() {
+    public Mono<AjaxResult> refreshCache() {
+        return ReactiveExecutor.call(() -> {
         dictTypeService.resetDictCache();
         return success();
+            });
     }
 
     /**
@@ -122,8 +141,10 @@ public class SysDictTypeController extends BaseController {
      */
     @Operation(summary = "获取字典选择框列表")
     @GetMapping("/optionselect")
-    public AjaxResult optionselect() {
+    public Mono<AjaxResult> optionselect() {
+        return ReactiveExecutor.call(() -> {
         List<SysDictType> dictTypes = dictTypeService.selectDictTypeAll();
         return success(dictTypes);
+            });
     }
 }

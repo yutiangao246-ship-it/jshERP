@@ -1,107 +1,127 @@
 package com.jsh.erp.filter;
 
+import com.jsh.erp.reactive.ReactiveExecutor;
+import com.jsh.erp.reactive.ReactiveRequestContext;
 import com.jsh.erp.service.RedisService;
 import com.jsh.erp.utils.StringUtil;
-import org.springframework.util.StringUtils;
-
 import jakarta.annotation.Resource;
-import jakarta.servlet.*;
-import jakarta.servlet.annotation.WebFilter;
-import jakarta.servlet.annotation.WebInitParam;
-import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpCookie;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.server.WebFilter;
+import org.springframework.web.server.WebFilterChain;
+import reactor.core.publisher.Mono;
 
-@WebFilter(filterName = "LogCostFilter", urlPatterns = {"/*"},
-        initParams = {@WebInitParam(name = "filterPath",
-                      value = "/jshERP-boot/platformConfig/getPlatform#" +
-                              "/jshERP-boot/api/plugin/wechat/weChat/share#" +
-                              "/jshERP-boot/api/plugin/general-ledger/pdf/voucher")})
-public class LogCostFilter implements Filter {
+import java.nio.charset.StandardCharsets;
 
-    private static final String FILTER_PATH = "filterPath";
-    private static final String STATIC_PATH_PREFIX = "/jshERP-boot/systemConfig/static/";
+/**
+ * WebFlux 全局鉴权与路径安全过滤器（替代 Servlet LogCostFilter）
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+public class LogCostFilter implements WebFilter {
 
-    private String[] allowUrls;
+    private static final String CONTEXT_PATH = "/jshERP-boot";
+    private static final String STATIC_PATH_PREFIX = CONTEXT_PATH + "/systemConfig/static/";
+    private static final String[] ALLOW_PREFIXES = {
+            CONTEXT_PATH + "/platformConfig/getPlatform",
+            CONTEXT_PATH + "/api/plugin/wechat/weChat/share",
+            CONTEXT_PATH + "/api/plugin/general-ledger/pdf/voucher"
+    };
+
     @Resource
     private RedisService redisService;
 
     @Override
-    public void init(FilterConfig filterConfig) throws ServletException {
-        String filterPath = filterConfig.getInitParameter(FILTER_PATH);
-        if (!StringUtils.isEmpty(filterPath)) {
-            allowUrls = filterPath.contains("#") ? filterPath.split("#") : new String[]{filterPath};
-        }
-    }
-
-    @Override
-    public void doFilter(ServletRequest request, ServletResponse response,
-                         FilterChain chain) throws IOException, ServletException {
-        HttpServletRequest servletRequest = (HttpServletRequest) request;
-        HttpServletResponse servletResponse = (HttpServletResponse) response;
-        String requestUrl = servletRequest.getRequestURI();
-        if (requestUrl == null || requestUrl.contains("..") || requestUrl.contains("%2e") || requestUrl.contains("%2E")
+    public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
+        ServerHttpRequest request = exchange.getRequest();
+        String requestUrl = request.getURI().getRawPath();
+        if (requestUrl == null || requestUrl.contains("..")
+                || requestUrl.contains("%2e") || requestUrl.contains("%2E")
+                || requestUrl.contains("%2f") || requestUrl.contains("%2F")
+                || requestUrl.contains("%25")
                 || requestUrl.contains("\\") || requestUrl.contains("\0") || requestUrl.contains("%00")) {
-            servletResponse.setStatus(500);
-            servletResponse.getWriter().write("loginOut");
-            return;
+            return writeLoginOut(exchange, requestUrl);
         }
-        //具体，比如：处理若用户未登录，则跳转到登录页
-        Object userId = redisService.getObjectFromSessionByKey(servletRequest, "userId");
-        if (userId != null) { //如果已登录，不阻止
-            chain.doFilter(request, response);
-            return;
-        }
-        // 仅对只读 GET /systemConfig/static/** 路由允许 Cookie 兜底鉴权（兼容 <img>/下载，避免全局 API CSRF 风险）
-        if ("GET".equalsIgnoreCase(servletRequest.getMethod()) && requestUrl.startsWith(STATIC_PATH_PREFIX)) {
-            String token = resolveStaticRequestToken(servletRequest);
-            Object staticUserId = redisService.getObjectByTokenAndKey(token, "userId");
-            if (staticUserId != null) {
-                chain.doFilter(request, response);
-                return;
-            }
-        }
-        if (requestUrl.equals("/jshERP-boot/user/login")
-                || requestUrl.equals("/jshERP-boot/user/weixinLogin")
-                || requestUrl.equals("/jshERP-boot/user/weixinBind")
-                || requestUrl.equals("/jshERP-boot/user/registerUser")
-                || requestUrl.equals("/jshERP-boot/user/randomImage")) {
-            chain.doFilter(request, response);
-            return;
-        }
-        if (null != allowUrls && allowUrls.length > 0) {
-            for (String url : allowUrls) {
-                if (requestUrl.startsWith(url)) {
-                    chain.doFilter(request, response);
-                    return;
-                }
-            }
-        }
-        servletResponse.setStatus(500);
-        if (!requestUrl.equals("/jshERP-boot/user/logout") && !requestUrl.equals("/jshERP-boot/function/findMenuByPNumber")) {
-            servletResponse.getWriter().write("loginOut");
-        }
+
+        ReactiveRequestContext reqCtx = ReactiveRequestContext.from(exchange);
+        return ReactiveExecutor.call(request, () -> redisService.getObjectFromSessionByKey(request, "userId"))
+                .map(obj -> true)
+                .defaultIfEmpty(false)
+                .flatMap(loggedIn -> {
+                    if (loggedIn) {
+                        return continueWithContext(exchange, chain, reqCtx);
+                    }
+                    // 仅对只读 GET /systemConfig/static/** 路由允许 Cookie 兜底鉴权（避免全局 API CSRF 风险）
+                    if (HttpMethod.GET.equals(request.getMethod()) && requestUrl.startsWith(STATIC_PATH_PREFIX)) {
+                        String token = resolveStaticRequestToken(request);
+                        if (StringUtil.isNotEmpty(token)) {
+                            return ReactiveExecutor.call(request, () -> redisService.getObjectByTokenAndKey(token, "userId"))
+                                    .map(obj -> true)
+                                    .defaultIfEmpty(false)
+                                    .flatMap(staticOk -> staticOk
+                                            ? continueWithContext(exchange, chain, reqCtx)
+                                            : writeLoginOut(exchange, requestUrl));
+                        }
+                    }
+                    if (isPublicUrl(requestUrl)) {
+                        return continueWithContext(exchange, chain, reqCtx);
+                    }
+                    return writeLoginOut(exchange, requestUrl);
+                });
     }
 
-    private String resolveStaticRequestToken(HttpServletRequest request) {
-        String token = request.getHeader(RedisService.ACCESS_TOKEN);
+    private Mono<Void> continueWithContext(ServerWebExchange exchange, WebFilterChain chain, ReactiveRequestContext reqCtx) {
+        return chain.filter(exchange)
+                .contextWrite(ctx -> ctx.put(ReactiveRequestContext.CONTEXT_KEY, reqCtx));
+    }
+
+    private boolean isPublicUrl(String requestUrl) {
+        if (requestUrl.equals(CONTEXT_PATH + "/user/login")
+                || requestUrl.equals(CONTEXT_PATH + "/user/weixinLogin")
+                || requestUrl.equals(CONTEXT_PATH + "/user/weixinBind")
+                || requestUrl.equals(CONTEXT_PATH + "/user/registerUser")
+                || requestUrl.equals(CONTEXT_PATH + "/user/randomImage")) {
+            return true;
+        }
+        for (String prefix : ALLOW_PREFIXES) {
+            if (requestUrl.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Mono<Void> writeLoginOut(ServerWebExchange exchange, String requestUrl) {
+        ServerHttpResponse response = exchange.getResponse();
+        response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        if (requestUrl != null && (requestUrl.equals(CONTEXT_PATH + "/user/logout")
+                || requestUrl.equals(CONTEXT_PATH + "/function/findMenuByPNumber"))) {
+            return response.setComplete();
+        }
+        response.getHeaders().setContentType(new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8));
+        byte[] bytes = "loginOut".getBytes(StandardCharsets.UTF_8);
+        DataBuffer buffer = response.bufferFactory().wrap(bytes);
+        return response.writeWith(Mono.just(buffer));
+    }
+
+    private String resolveStaticRequestToken(ServerHttpRequest request) {
+        String token = request.getHeaders().getFirst(RedisService.ACCESS_TOKEN);
         if (StringUtil.isNotEmpty(token)) {
             return token;
         }
-        Cookie[] cookies = request.getCookies();
-        if (cookies != null) {
-            for (Cookie cookie : cookies) {
-                if (RedisService.ACCESS_TOKEN.equals(cookie.getName()) && StringUtil.isNotEmpty(cookie.getValue())) {
-                    return cookie.getValue();
-                }
-            }
+        HttpCookie cookie = request.getCookies().getFirst(RedisService.ACCESS_TOKEN);
+        if (cookie != null && StringUtil.isNotEmpty(cookie.getValue())) {
+            return cookie.getValue();
         }
         return null;
-    }
-
-    @Override
-    public void destroy() {
-
     }
 }

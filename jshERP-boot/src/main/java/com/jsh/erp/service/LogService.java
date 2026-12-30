@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.util.Date;
 import java.util.List;
 
@@ -80,7 +80,7 @@ public class LogService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertLog(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int insertLog(JSONObject obj, ServerHttpRequest request) throws Exception{
         Log log = JSONObject.parseObject(obj.toJSONString(), Log.class);
         int result=0;
         try{
@@ -92,7 +92,7 @@ public class LogService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateLog(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int updateLog(JSONObject obj, ServerHttpRequest request)throws Exception {
         Log log = JSONObject.parseObject(obj.toJSONString(), Log.class);
         int result=0;
         try{
@@ -104,7 +104,7 @@ public class LogService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteLog(Long id, HttpServletRequest request)throws Exception {
+    public int deleteLog(Long id, ServerHttpRequest request)throws Exception {
         int result=0;
         try{
             result=logMapper.deleteByPrimaryKey(id);
@@ -115,7 +115,7 @@ public class LogService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteLog(String ids, HttpServletRequest request)throws Exception {
+    public int batchDeleteLog(String ids, ServerHttpRequest request)throws Exception {
         List<Long> idList = StringUtil.strToLongList(ids);
         LogExample example = new LogExample();
         example.createCriteria().andIdIn(idList);
@@ -128,7 +128,7 @@ public class LogService {
         return result;
     }
 
-    public void insertLog(String moduleName, String content, HttpServletRequest request)throws Exception{
+    public void insertLog(String moduleName, String content, ServerHttpRequest request)throws Exception{
         try{
             Long userId = userService.getUserId(request);
             if(userId!=null) {
@@ -155,7 +155,7 @@ public class LogService {
         }
     }
 
-    public void insertLogWithUserId(Long userId, Long tenantId, String moduleName, String content, HttpServletRequest request)throws Exception{
+    public void insertLogWithUserId(Long userId, Long tenantId, String moduleName, String content, ServerHttpRequest request)throws Exception{
         try{
             if(userId!=null) {
                 Log log = new Log();

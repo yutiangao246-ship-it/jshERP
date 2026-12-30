@@ -1,5 +1,11 @@
 package com.jsh.erp.controller;
 
+import reactor.core.publisher.Mono;
+
+import com.jsh.erp.reactive.ReactiveExecutor;
+
+import org.springframework.http.server.reactive.ServerHttpRequest;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
@@ -18,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,8 +45,9 @@ public class AccountItemController {
 
     @GetMapping(value = "/getDetailList")
     @Operation(summary = "明细列表")
-    public BaseResponseInfo getDetailList(@RequestParam("headerId") Long headerId,
-                                          HttpServletRequest request)throws Exception {
+    public Mono<BaseResponseInfo> getDetailList(@RequestParam("headerId") Long headerId,
+                                          ServerHttpRequest request) {
+        return ReactiveExecutor.call(request, () -> {
         BaseResponseInfo res = new BaseResponseInfo();
         try {
             String type = null;
@@ -89,5 +95,6 @@ public class AccountItemController {
             res.data = "获取数据失败";
         }
         return res;
+            });
     }
 }

@@ -1,5 +1,7 @@
 package com.jsh.erp.service;
 
+import com.jsh.erp.reactive.ReactiveRequestContext;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.Role;
@@ -16,12 +18,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
@@ -45,13 +44,13 @@ public class RoleService {
     private static Long MANAGE_ROLE_ID = 4L;
     private static Long DEFAULT_TENANT_ROLE_ID = 10L;
 
-    private HttpServletRequest resolveRequest(HttpServletRequest request) {
+    private ServerHttpRequest resolveRequest(ServerHttpRequest request) {
         if (request != null) {
             return request;
         }
-        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-        if (attrs instanceof ServletRequestAttributes) {
-            return ((ServletRequestAttributes) attrs).getRequest();
+        ServerHttpRequest current = ReactiveRequestContext.currentRequest();
+        if (current != null) {
+            return current;
         }
         return null;
     }
@@ -183,7 +182,7 @@ public class RoleService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int insertRole(JSONObject obj, HttpServletRequest request)throws Exception {
+    public int insertRole(JSONObject obj, ServerHttpRequest request)throws Exception {
         User currentUser = userService.requireAdmin(request);
         Role role = JSONObject.parseObject(obj.toJSONString(), Role.class);
         if (role == null) {
@@ -208,7 +207,7 @@ public class RoleService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int updateRole(JSONObject obj, HttpServletRequest request) throws Exception{
+    public int updateRole(JSONObject obj, ServerHttpRequest request) throws Exception{
         User currentUser = userService.requireAdmin(request);
         Role role = JSONObject.parseObject(obj.toJSONString(), Role.class);
         if (role == null) {
@@ -230,7 +229,7 @@ public class RoleService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int deleteRole(Long id, HttpServletRequest request)throws Exception {
+    public int deleteRole(Long id, ServerHttpRequest request)throws Exception {
         userService.requireAdmin(request);
         if (id == null) {
             return 0;
@@ -239,7 +238,7 @@ public class RoleService {
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
-    public int batchDeleteRole(String ids, HttpServletRequest request) throws Exception{
+    public int batchDeleteRole(String ids, ServerHttpRequest request) throws Exception{
         userService.requireAdmin(request);
         return batchDeleteRoleByIds(ids, request);
     }
@@ -288,7 +287,7 @@ public class RoleService {
         return batchDeleteRoleByIds(ids, null);
     }
 
-    private int batchDeleteRoleByIds(String ids, HttpServletRequest request) throws Exception{
+    private int batchDeleteRoleByIds(String ids, ServerHttpRequest request) throws Exception{
         User currentUser = userService.requireAdmin(request);
         if (StringUtil.isEmpty(ids)) {
             return 0;
@@ -358,7 +357,7 @@ public class RoleService {
      * @param type
      * @return
      */
-    public Object parseHomePriceByLimit(BigDecimal price, String type, String priceLimit, String emptyInfo, HttpServletRequest request) throws Exception {
+    public Object parseHomePriceByLimit(BigDecimal price, String type, String priceLimit, String emptyInfo, ServerHttpRequest request) throws Exception {
         if(StringUtil.isNotEmpty(priceLimit)) {
             if("buy".equals(type) && priceLimit.contains("1")) {
                 return emptyInfo;
@@ -382,7 +381,7 @@ public class RoleService {
      * @return
      * @throws Exception
      */
-    public BigDecimal parseBillPriceByLimit(BigDecimal price, String billCategory, String priceLimit, HttpServletRequest request) throws Exception {
+    public BigDecimal parseBillPriceByLimit(BigDecimal price, String billCategory, String priceLimit, ServerHttpRequest request) throws Exception {
         if(StringUtil.isNotEmpty(priceLimit)) {
             if("buy".equals(billCategory) && priceLimit.contains("4")) {
                 return BigDecimal.ZERO;
@@ -405,7 +404,7 @@ public class RoleService {
      * @return
      * @throws Exception
      */
-    public BigDecimal parseStockPriceByLimit(BigDecimal price, String priceLimit, HttpServletRequest request) throws Exception {
+    public BigDecimal parseStockPriceByLimit(BigDecimal price, String priceLimit, ServerHttpRequest request) throws Exception {
         if(StringUtil.isNotEmpty(priceLimit)) {
             if(priceLimit.contains("7")) {
                 return null;
@@ -420,7 +419,7 @@ public class RoleService {
      * @param type
      * @return
      */
-    public Object parseMaterialPriceByLimit(BigDecimal price, String type, String emptyInfo, HttpServletRequest request) throws Exception {
+    public Object parseMaterialPriceByLimit(BigDecimal price, String type, String emptyInfo, ServerHttpRequest request) throws Exception {
         Long userId = userService.getUserId(request);
         String priceLimit = userService.getRoleTypeByUserId(userId).getPriceLimit();
         if(StringUtil.isNotEmpty(priceLimit)) {
@@ -437,7 +436,7 @@ public class RoleService {
         return price;
     }
 
-    public String getCurrentPriceLimit(HttpServletRequest request) throws Exception {
+    public String getCurrentPriceLimit(ServerHttpRequest request) throws Exception {
         Long userId = userService.getUserId(request);
         return userService.getRoleTypeByUserId(userId).getPriceLimit();
     }

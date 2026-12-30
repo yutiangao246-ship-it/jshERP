@@ -14,14 +14,14 @@ import com.jsh.erp.service.UserService;
 import com.jsh.erp.utils.Constants;
 import com.jsh.erp.utils.ErpInfo;
 import com.jsh.erp.utils.StringUtil;
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +35,7 @@ import static com.jsh.erp.utils.ResponseJsonUtil.returnStr;
  */
 @RestController
 @RequestMapping(value = "/role")
-@Api(tags = {"角色管理"})
+@Tag(name = "角色管理")
 public class RoleController extends BaseController {
     private Logger logger = LoggerFactory.getLogger(RoleController.class);
 
@@ -49,7 +49,7 @@ public class RoleController extends BaseController {
     private UserService userService;
 
     @GetMapping(value = "/info")
-    @ApiOperation(value = "根据id获取信息")
+    @Operation(summary = "根据id获取信息")
     public String getList(@RequestParam("id") Long id,
                           HttpServletRequest request) throws Exception {
         User currentUser = userService.requireAdmin(request);
@@ -68,7 +68,7 @@ public class RoleController extends BaseController {
     }
 
     @GetMapping(value = "/list")
-    @ApiOperation(value = "获取信息列表")
+    @Operation(summary = "获取信息列表")
     public TableDataInfo getList(@RequestParam(value = Constants.SEARCH, required = false) String search,
                                  HttpServletRequest request)throws Exception {
         userService.requireAdmin(request);
@@ -79,7 +79,7 @@ public class RoleController extends BaseController {
     }
 
     @PostMapping(value = "/add")
-    @ApiOperation(value = "新增")
+    @Operation(summary = "新增")
     public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
@@ -88,7 +88,7 @@ public class RoleController extends BaseController {
     }
 
     @PutMapping(value = "/update")
-    @ApiOperation(value = "修改")
+    @Operation(summary = "修改")
     public String updateResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
@@ -97,7 +97,7 @@ public class RoleController extends BaseController {
     }
 
     @DeleteMapping(value = "/delete")
-    @ApiOperation(value = "删除")
+    @Operation(summary = "删除")
     public String deleteResource(@RequestParam("id") Long id, HttpServletRequest request)throws Exception {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
@@ -106,7 +106,7 @@ public class RoleController extends BaseController {
     }
 
     @DeleteMapping(value = "/deleteBatch")
-    @ApiOperation(value = "批量删除")
+    @Operation(summary = "批量删除")
     public String batchDeleteResource(@RequestParam("ids") String ids, HttpServletRequest request)throws Exception {
         userService.requireAdmin(request);
         Map<String, Object> objectMap = new HashMap<>();
@@ -115,7 +115,7 @@ public class RoleController extends BaseController {
     }
 
     @GetMapping(value = "/checkIsNameExist")
-    @ApiOperation(value = "检查名称是否存在")
+    @Operation(summary = "检查名称是否存在")
     public String checkIsNameExist(@RequestParam Long id, @RequestParam(value ="name", required = false) String name,
                                    HttpServletRequest request)throws Exception {
         userService.requireAdmin(request);
@@ -135,7 +135,7 @@ public class RoleController extends BaseController {
      * @return
      */
     @GetMapping(value = "/findUserRole")
-    @ApiOperation(value = "查询用户的角色")
+    @Operation(summary = "查询用户的角色")
     public JSONArray findUserRole(@RequestParam("UBType") String type, @RequestParam("UBKeyId") String keyId,
                                   HttpServletRequest request)throws Exception {
         User currentUser = userService.requireAdmin(request);
@@ -170,14 +170,14 @@ public class RoleController extends BaseController {
     }
 
     @GetMapping(value = "/allList")
-    @ApiOperation(value = "查询全部角色列表")
+    @Operation(summary = "查询全部角色列表")
     public List<Role> allList(HttpServletRequest request)throws Exception {
         userService.requireAdmin(request);
         return roleService.allList();
     }
 
     @GetMapping(value = "/tenantRoleList")
-    @ApiOperation(value = "查询租户角色列表")
+    @Operation(summary = "查询租户角色列表")
     public List<Role> tenantRoleList(HttpServletRequest request)throws Exception {
         User currentUser = userService.requireAdmin(request);
         if (!userService.isSuperAdmin(currentUser)) {
@@ -193,7 +193,7 @@ public class RoleController extends BaseController {
      * @return
      */
     @PostMapping(value = "/batchSetStatus")
-    @ApiOperation(value = "批量设置状态")
+    @Operation(summary = "批量设置状态")
     public String batchSetStatus(@RequestBody JSONObject jsonObject,
                                  HttpServletRequest request)throws Exception {
         userService.requireAdmin(request);

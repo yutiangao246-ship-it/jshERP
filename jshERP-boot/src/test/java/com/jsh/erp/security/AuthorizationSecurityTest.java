@@ -115,7 +115,7 @@ public class AuthorizationSecurityTest {
         when(roleMapperEx.getRoleWithoutTenant(10L)).thenReturn(defaultTenantRole);
 
         when(redisService.getObjectFromSessionByKey(any(), eq("userId"))).thenAnswer(invocation -> {
-            javax.servlet.http.HttpServletRequest req = invocation.getArgument(0);
+            jakarta.servlet.http.HttpServletRequest req = invocation.getArgument(0);
             if (req == null) {
                 return null;
             }

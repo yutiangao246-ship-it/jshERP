@@ -12,16 +12,19 @@ server:
     basedir: /opt/tmp/tomcat
 
 spring:
+  main:
+    allow-circular-references: true
   datasource:
     # 数据库连接
     url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/jsh_erp?useUnicode=true&characterEncoding=utf8&useCursorFetch=true&defaultFetchSize=500&rewriteBatchedStatements=true&useSSL=true}
     driver-class-name: com.mysql.cj.jdbc.Driver
     username: ${DB_USERNAME:jsh_erp}
     password: ${DB_PASSWORD:}
-  redis:
-    host: 127.0.0.1
-    port: 6379
-    password: ${REDIS_PASSWORD:}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   servlet:
     multipart:
       # 文件上传限制 (byte)

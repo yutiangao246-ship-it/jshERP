@@ -1,46 +1,26 @@
 package com.jsh.erp.config;
 
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Contact;
+import io.swagger.v3.oas.models.info.Info;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import springfox.documentation.builders.ApiInfoBuilder;
-import springfox.documentation.builders.PathSelectors;
-import springfox.documentation.builders.RequestHandlerSelectors;
-import springfox.documentation.service.ApiInfo;
-import springfox.documentation.service.Contact;
-import springfox.documentation.spi.DocumentationType;
-import springfox.documentation.spring.web.plugins.Docket;
-import springfox.documentation.swagger2.annotations.EnableSwagger2;
 
 /**
- * 插件集成配置
- *
- * @author jishenghua
- * @version 1.0
+ * OpenAPI 3 / Swagger 接口文档配置（默认关闭，仅当 swagger.enabled=true 时启用）
  */
 @Configuration
-@EnableSwagger2
 @ConditionalOnProperty(name = "swagger.enabled", havingValue = "true", matchIfMissing = false)
 public class Swagger2Config {
 
     @Bean
-    public Docket createRestApi() {
-        return new Docket(DocumentationType.SWAGGER_2)
-                .apiInfo(this.apiInfo())
-                .select()
-                .apis(RequestHandlerSelectors.any())
-                .paths(PathSelectors.any())
-                .build();
+    public OpenAPI openAPI() {
+        return new OpenAPI()
+                .info(new Info()
+                        .title("jshERP Restful API")
+                        .description("jshERP 安全加固版接口文档")
+                        .contact(new Contact().name("jshERP"))
+                        .version("4.0"));
     }
-
-    private ApiInfo apiInfo() {
-        return new ApiInfoBuilder()
-                .title("管伊佳ERP Restful Api")
-                .description("管伊佳ERP接口描述")
-                .termsOfServiceUrl("http://127.0.0.1")
-                .contact(new Contact("jishenghua", "", ""))
-                .version("3.0")
-                .build();
-    }
-
 }

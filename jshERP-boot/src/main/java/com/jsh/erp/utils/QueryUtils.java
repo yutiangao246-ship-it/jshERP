@@ -22,15 +22,15 @@ public class QueryUtils {
     }
 
     public static <T> T list2One(List<T> list, String label) {
-        Assert.notNull(label);
+        Assert.notNull(label, "label must not be null");
         Assert.notEmpty(list, label + "对应的记录不存在");
         Assert.isTrue(list.size() == 1, label + "对应的记录不止一个");
         return list.get(0);
     }
 
     public static <T> T list2One(List<T> list, String label, T defaultValue) {
-        Assert.notNull(list);
-        Assert.notNull(label);
+        Assert.notNull(list, "list must not be null");
+        Assert.notNull(label, "label must not be null");
         if (list.isEmpty())
             return defaultValue;
         else {

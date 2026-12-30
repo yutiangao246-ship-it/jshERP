@@ -28,8 +28,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import javax.servlet.FilterChain;
-import javax.servlet.http.Cookie;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -108,7 +108,7 @@ public class ChallengerSecurityRegressionTest {
         when(roleMapper.selectByPrimaryKey(16L)).thenReturn(tenantOwnedRole);
 
         when(redisService.getObjectFromSessionByKey(any(), eq("userId"))).thenAnswer(inv -> {
-            javax.servlet.http.HttpServletRequest req = inv.getArgument(0);
+            jakarta.servlet.http.HttpServletRequest req = inv.getArgument(0);
             if (req == null) {
                 return null;
             }

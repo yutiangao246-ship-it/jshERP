@@ -27,11 +27,11 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageOutputStream;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -352,6 +352,7 @@ public class SystemConfigService {
         if (path.indexOf('\0') >= 0 || lower.contains("%00")
                 || path.contains("\\") || lower.contains("%5c")
                 || path.contains("..") || lower.contains("%2e")
+                || lower.contains("%2f") || lower.contains("%25")
                 || path.startsWith("/")
                 || (path.length() >= 2 && Character.isLetter(path.charAt(0)) && path.charAt(1) == ':')) {
             throw new BusinessRunTimeException(403, "非法文件路径");

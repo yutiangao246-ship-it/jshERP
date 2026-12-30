@@ -1,6 +1,5 @@
 package com.jsh.erp.datasource.mappers;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.jsh.erp.datasource.entities.TenantEx;
 import org.apache.ibatis.annotations.Param;
 

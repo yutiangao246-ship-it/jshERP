@@ -1,6 +1,6 @@
 package com.jsh.erp.controller;
 
-import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.datasource.entities.DepotItem;
 import com.jsh.erp.datasource.entities.SerialNumberEx;
 import com.jsh.erp.service.DepotHeadService;

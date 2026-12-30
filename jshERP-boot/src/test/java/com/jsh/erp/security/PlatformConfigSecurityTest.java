@@ -1,6 +1,6 @@
 package com.jsh.erp.security;
 
-import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.controller.PlatformConfigController;
 import com.jsh.erp.datasource.entities.PlatformConfig;

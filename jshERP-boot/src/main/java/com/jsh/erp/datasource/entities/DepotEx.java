@@ -1,6 +1,7 @@
 package com.jsh.erp.datasource.entities;
 
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
 
@@ -11,6 +12,7 @@ import java.math.BigDecimal;
  * @Date: 2019/2/25 11:40
  */
 @Data
+@EqualsAndHashCode(callSuper = false)
 public class DepotEx extends Depot{
     //负责人名字
     private String principalName;

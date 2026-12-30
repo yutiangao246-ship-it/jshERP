@@ -1,7 +1,8 @@
 package com.jsh.erp.service;
 
-import com.alibaba.fastjson.JSONArray;
-import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONReader;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.Function;
 import com.jsh.erp.datasource.entities.Role;
@@ -293,7 +294,7 @@ public class UserBusinessService {
         if (obj == null) {
             return 0;
         }
-        UserBusiness userBusiness = JSONObject.parseObject(obj.toJSONString(), UserBusiness.class);
+        UserBusiness userBusiness = JSONObject.parseObject(obj.toJSONString(), UserBusiness.class, JSONReader.Feature.SupportSmartMatch);
         if (userBusiness == null || !"UserRole".equals(userBusiness.getType())
                 || StringUtil.isEmpty(userBusiness.getKeyId())
                 || userBusiness.getTenantId() == null) {
@@ -319,7 +320,7 @@ public class UserBusinessService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int insertUserBusiness(JSONObject obj, HttpServletRequest request) throws Exception {
         User currentUser = userService.requireAdmin(request);
-        UserBusiness userBusiness = JSONObject.parseObject(obj.toJSONString(), UserBusiness.class);
+        UserBusiness userBusiness = JSONObject.parseObject(obj.toJSONString(), UserBusiness.class, JSONReader.Feature.SupportSmartMatch);
         if (userBusiness == null) {
             return 0;
         }
@@ -348,7 +349,7 @@ public class UserBusinessService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateUserBusiness(JSONObject obj, HttpServletRequest request) throws Exception {
         User currentUser = userService.requireAdmin(request);
-        UserBusiness userBusiness = JSONObject.parseObject(obj.toJSONString(), UserBusiness.class);
+        UserBusiness userBusiness = JSONObject.parseObject(obj.toJSONString(), UserBusiness.class, JSONReader.Feature.SupportSmartMatch);
         if (userBusiness == null || userBusiness.getId() == null) {
             return 0;
         }

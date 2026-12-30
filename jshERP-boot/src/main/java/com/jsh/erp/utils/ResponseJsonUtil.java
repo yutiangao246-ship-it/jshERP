@@ -1,37 +1,30 @@
 package com.jsh.erp.utils;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.serializer.SerializerFeature;
-import com.alibaba.fastjson.serializer.ValueFilter;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.filter.Filter;
+import com.alibaba.fastjson2.filter.ValueFilter;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.TimeZone;
 
 public class ResponseJsonUtil {
-    public static final SimpleDateFormat FORMAT = new SimpleDateFormat("yyyy-MM-dd");
+    private static final ThreadLocal<SimpleDateFormat> FORMAT = ThreadLocal.withInitial(() -> {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+        sdf.setTimeZone(TimeZone.getTimeZone("GMT+8"));
+        return sdf;
+    });
 
-    static {
-        FORMAT.setTimeZone(TimeZone.getTimeZone("GMT+8"));
-    }
-
-    /**
-     * 响应过滤器
-     */
-    public static final class ResponseFilter extends ExtJsonUtils.ExtFilter implements ValueFilter {
-        @Override
-        public Object process(Object object, String name, Object value) {
-            if (name.equals("createTime") || name.equals("modifyTime")||name.equals("updateTime")) {
-                return value;
-            } else if (value instanceof Date) {
-                return FORMAT.format(value);
-            } else {
-                return value;
-            }
+    private static final ValueFilter DATE_VALUE_FILTER = (object, name, value) -> {
+        if ("createTime".equals(name) || "modifyTime".equals(name) || "updateTime".equals(name)) {
+            return value;
+        } else if (value instanceof Date) {
+            return FORMAT.get().format(value);
         }
-    }
+        return value;
+    };
 
     /**
      * 成功的json串
@@ -40,9 +33,9 @@ public class ResponseJsonUtil {
      */
     public static String backJson(ResponseCode responseCode) {
         if (responseCode != null) {
-            return JSON.toJSONString(responseCode, new ResponseFilter(),
-                    SerializerFeature.DisableCircularReferenceDetect,
-                    SerializerFeature.WriteNonStringKeyAsString);
+            Filter[] filters = new Filter[] { new ExtJsonUtils.ExtFilter(), DATE_VALUE_FILTER };
+            return JSON.toJSONString(responseCode, filters,
+                    JSONWriter.Feature.WriteNonStringKeyAsString);
         }
         return null;
     }
@@ -53,9 +46,9 @@ public class ResponseJsonUtil {
     }
 
     public static String returnStr(Map<String, Object> objectMap, int res) {
-        if(res > 0) {
+        if (res > 0) {
             return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
-        } else if(res == -1) {
+        } else if (res == -1) {
             return returnJson(objectMap, ErpInfo.TEST_USER.name, ErpInfo.TEST_USER.code);
         } else {
             return returnJson(objectMap, ErpInfo.ERROR.name, ErpInfo.ERROR.code);

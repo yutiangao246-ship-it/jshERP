@@ -5,8 +5,8 @@ import com.jsh.erp.datasource.mappers.TenantMapper;
 import com.jsh.erp.exception.BusinessParamCheckingException;
 import com.jsh.erp.utils.*;
 import org.springframework.util.StringUtils;
-import com.alibaba.fastjson.JSONArray;
-import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.constants.ExceptionConstants;
 import com.jsh.erp.datasource.mappers.UserMapper;
@@ -783,7 +783,7 @@ public class UserService {
             if(ue.getRoleId()!=null){
                 JSONObject ubObj = new JSONObject();
                 ubObj.put("type", "UserRole");
-                ubObj.put("keyid", userId);
+                ubObj.put("keyId", userId);
                 ubObj.put("value", "[" + ue.getRoleId() + "]");
                 userBusinessService.insertUserBusiness(ubObj, request);
             }
@@ -911,7 +911,7 @@ public class UserService {
         //新增用户与角色的关系
         JSONObject ubObj = new JSONObject();
         ubObj.put("type", "UserRole");
-        ubObj.put("keyid", ue.getId());
+        ubObj.put("keyId", ue.getId());
         JSONArray ubArr = new JSONArray();
         ubArr.add(manageRoleId);
         ubObj.put("value", ubArr.toString());
@@ -1000,7 +1000,7 @@ public class UserService {
         if(ue.getRoleId()!=null){
             JSONObject ubObj = new JSONObject();
             ubObj.put("type", "UserRole");
-            ubObj.put("keyid", ue.getId());
+            ubObj.put("keyId", ue.getId());
             ubObj.put("value", "[" + ue.getRoleId() + "]");
             Long ubId = userBusinessService.checkIsValueExist("UserRole", ue.getId().toString());
             if(ubId!=null) {

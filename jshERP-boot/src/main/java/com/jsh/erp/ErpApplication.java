@@ -1,6 +1,7 @@
 package com.jsh.erp;
 
-import com.alibaba.fastjson.parser.ParserConfig;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONReader;
 import com.jsh.erp.utils.ComputerInfo;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
@@ -20,7 +21,8 @@ import java.io.IOException;
 @EnableAsync
 public class ErpApplication{
     public static void main(String[] args) throws IOException {
-        ParserConfig.getGlobalInstance().setSafeMode(true);
+        // 兼容 fastjson 1.x 默认大小写不敏感的字段匹配（不影响 autoType 安全默认关闭）
+        JSON.config(JSONReader.Feature.SupportSmartMatch, true);
         ConfigurableApplicationContext context = SpringApplication.run(ErpApplication.class, args);
         Environment environment = context.getBean(Environment.class);
         System.out.println("启动成功，后端服务API地址：http://" + ComputerInfo.getIpAddr() + ":"

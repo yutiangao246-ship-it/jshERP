@@ -147,6 +147,7 @@ public class UserService {
                 }
             } else {
                 result = userMapper.selectByPrimaryKey(id);
+                result.setPassword(null);
             }
         }catch(Exception e){
             JshException.readFail(logger, e);
